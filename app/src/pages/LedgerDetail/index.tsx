@@ -18,7 +18,7 @@ import { GUTTER, size, space } from '../../theme'
 import type { Member } from '../../types/domain'
 import type { StackProps } from '../../types/navigation'
 
-const ROLE_LABEL = { admin: '管理员', member: '已加入', profile: '家人档案' } as const
+const ROLE_LABEL = { admin: '管理员', member: '成员', profile: '成员' } as const
 
 export default function LedgerDetailPage({ navigation, route }: StackProps<'LedgerDetail'>) {
   const { id } = route.params
@@ -49,7 +49,7 @@ export default function LedgerDetailPage({ navigation, route }: StackProps<'Ledg
   const people = members.filter((m) => m.role !== 'profile')
   const alone = people.length <= 1
   const remove = async (m: Member) => {
-    if (await confirm(`把「${m.nickname}」移出账本？`, '他的手机上马上就看不到这个账本了；他记过的账保留，名字照常显示。想让他回来，需要重新发请帖。', '移出', true)) {
+    if (await confirm(`把「${m.nickname}」移出账本？`, `${m.nickname}的手机上马上就看不到这个账本了；记过的账保留，名字照常显示。想再请回来，需要重新发请帖。`, '移出', true)) {
       setEditing(null)
       await familyActions.removeMember(id, m.id)
     }
@@ -60,7 +60,7 @@ export default function LedgerDetailPage({ navigation, route }: StackProps<'Ledg
     }
   }
   const dissolve = async () => {
-    if (await confirmHold(`解散「${ledger.name}」？`, '所有家人都会看不到它，里面的账目、钱袋、家当会从每个人的手机上删除，不能恢复。', '按住解散')) {
+    if (await confirmHold(`解散「${ledger.name}」？`, '所有家人都会看不到它，里面的账目、钱袋、家底会从每个人的手机上删除，不能恢复。', '按住解散')) {
       if (await familyActions.dissolve(id)) navigation.goBack()
     }
   }
@@ -161,7 +161,7 @@ export default function LedgerDetailPage({ navigation, route }: StackProps<'Ledg
               <Section list>
                 <ListRow
                   title="长辈模式"
-                  subtitle="字更大、只留记一笔；他下次同步时生效"
+                  subtitle="字更大、只留记一笔；对方下次同步时生效"
                   switchValue={cur.elderMode}
                   onSwitch={async (v) => (await familyActions.updateMember(id, cur.id, { elderMode: v })) !== undefined}
                 />

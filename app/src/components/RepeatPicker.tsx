@@ -52,7 +52,7 @@ function Dot({ label, a11y, on, onPress, wide, nowText }: { label: string; a11y:
 }
 
 /** 一排可以横着划的圆（几号、几月），打开时把选中的那个滚到中间 */
-function Strip({ items, value, onPick, label, a11y, now, nowText }: { items: number[]; value: number; onPick: (v: number) => void; label: (v: number) => string; a11y: (v: number) => string; now?: number; nowText?: string }) {
+export function Strip({ items, value, onPick, label, a11y, now, nowText }: { items: number[]; value: number; onPick: (v: number) => void; label: (v: number) => string; a11y: (v: number) => string; now?: number; nowText?: string }) {
   const ref = useRef<ScrollViewInstance>(null)
   const step = size.circle + space.xs
   return (
@@ -61,7 +61,7 @@ function Strip({ items, value, onPick, label, a11y, now, nowText }: { items: num
       horizontal
       showsHorizontalScrollIndicator={false}
       contentContainerStyle={{ gap: space.xs }}
-      onLayout={(e) => ref.current?.scrollTo({ x: Math.max(0, (value - 1) * step - (e.nativeEvent.layout.width - size.circle) / 2), animated: false })}
+      onLayout={(e) => ref.current?.scrollTo({ x: Math.max(0, items.indexOf(value) * step - (e.nativeEvent.layout.width - size.circle) / 2), animated: false })}
     >
       {items.map((v) => (
         <Dot key={v} label={label(v)} a11y={a11y(v)} on={v === value} onPress={() => onPick(v)} nowText={v === now ? nowText : undefined} />

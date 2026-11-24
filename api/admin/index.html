@@ -271,7 +271,8 @@ async function loadProducts() {
     }
     const field = (label, el) => [h('label', {}, label), el]
     return h('div', { class: 'card' },
-      h('b', { style: 'font-size:18px' }, `${p.name}（${p.id}${p.platform !== 'all' ? '，仅 ' + p.platform : ''}）`),
+      h('b', { style: 'font-size:18px' }, `${p.tier === 'noads' ? '免广告 · ' : '大掌柜 · '}${p.name}（${p.id}${p.platform !== 'all' ? '，仅 ' + p.platform : ''}）`),
+      h('div', { class: 'muted' }, '活动价要填结束时间，到期自动恢复原价；只有活动期间 App 上才划掉原价'),
       ...field('名称', f.name), ...field('天数', f.days), ...field('原价（元）', f.price), ...field('活动价（元）', f.promo),
       ...field('活动开始', f.start), ...field('活动结束', f.end), ...field('角标', f.badge), ...field('新人价（元）', f.newUser),
       ...field('苹果商品 ID', f.apple), ...field('排序（小的在前）', f.sort),

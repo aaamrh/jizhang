@@ -25,10 +25,10 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
   const yStart = `${year}-01-01`
   const yEnd = `${year + 1}-01-01`
   const open = (label: string, categoryId: string | null, necessity: Necessity | 'all') =>
-    setSheet({ label, period: `${year}年`, start: yStart, end: yEnd, categoryId, necessity })
+    setSheet({ label, period: `${year}年`, start: yStart, end: yEnd, categoryId, necessity, excludeAssets: true })
   const openMonth = (m: string) => {
     const next = Number(m.slice(5)) === 12 ? `${year + 1}-01-01` : `${year}-${String(Number(m.slice(5)) + 1).padStart(2, '0')}-01`
-    setSheet({ label: `${Number(m.slice(5))}月`, period: `${year}年`, start: `${m}-01`, end: next, categoryId: null, necessity: filter })
+    setSheet({ label: `${Number(m.slice(5))}月`, period: `${year}年`, start: `${m}-01`, end: next, categoryId: null, necessity: filter, excludeAssets: true })
   }
   const { summary } = r
   const top = summary.categories.slice(0, 5)
@@ -50,14 +50,20 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
               <Stat label="收入" value={formatPlain(summary.incomeCents)} v="title" color={incomeColor} />
               <Stat label="结余" value={formatSigned(summary.balanceCents)} v="title" color={amountColor(summary.balanceCents)} />
             </View>
+            {/* 和盘账一个口径：支出不含家底，另说一句 */}
+            {summary.assetCents > 0 ? (
+              <Txt v="caption" muted center>
+                另添家底 <Txt v="caption" color={amountColor(-summary.assetCents)}>{formatYuan(summary.assetCents)}</Txt>
+              </Txt>
+            ) : null}
           </Section>
 
-          <Section title="每月支出 · 点柱子看那个月的每一笔">
+          <Section title="每月支出">
             <MonthBars months={r.months} onPick={openMonth} />
           </Section>
 
           {summary.expenseCents > 0 ? (
-            <Section title="钱花得必不必要">
+            <Section title="花在刀刃上">
               <NecessityBar parts={summary.necessity} onPick={(n) => open(NECESSITY_LABEL[n], null, n)} />
               {summary.reviewed > 0 ? (
                 <Txt v="small" muted>
@@ -68,7 +74,7 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
           ) : null}
 
           {top.length > 0 ? (
-            <Section title="花得最多的 5 类 · 点开看每一笔">
+            <Section title="花得最多的 5 类">
               {top.map((c) => (
                 <RankRow
                   key={c.categoryId}
@@ -84,8 +90,8 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
             </Section>
           ) : null}
 
-          <Section title="家当">
-            <Txt>这一年添了 {r.assetsAdded} 件家当</Txt>
+          <Section title="家底">
+            <Txt>这一年家底添了 {r.assetsAdded} 件</Txt>
             {r.bestAsset ? (
               <Txt v="small" muted>
                 最值的是「{r.bestAsset.name}」：用了 {r.bestAsset.days} 天，日均 {formatYuan(r.bestAsset.perDayCents)}

@@ -26,7 +26,7 @@ export default function TemplatesPage({ navigation }: StackProps<'Templates'>) {
       footer={<Button title="添加常记" icon={Plus} variant="primary" onPress={() => navigation.navigate('TemplateForm', {})} />}
     >
       <Txt v="small" muted>
-        比如“理发 30”“上班交通 2”。存好后在记一笔页顶部点一下，或者长按底部「记」，就按今天记上一笔，记错了可以马上撤销。左滑可以删除。
+        比如“理发 30”“上班交通 2”。存好后点一下，就按今天记上一笔。
       </Txt>
       {list.length === 0 ? (
         <EmptyState glyph="steelyard" text="还没有常记" />

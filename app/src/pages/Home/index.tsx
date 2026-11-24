@@ -1,8 +1,10 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
-import Animated from 'react-native-reanimated'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { itemIn, itemLayout, itemOut, useCountUp } from '../../components/motion'
+import { Gesture, GestureDetector } from 'react-native-gesture-handler'
+import Animated, { runOnJS } from 'react-native-reanimated'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { turnOnNotifications, useNotifyOff } from '../../hooks/notifications'
+import { itemIn, itemLayout, itemOut } from '../../components/motion'
 import { ProgressBar } from '../../components/Bars'
 import { Button } from '../../components/Button'
 import { attempt } from '../../components/dialogs'
@@ -43,7 +45,7 @@ import { recordedBy, recordedSpend, whoLabel } from '../../utils/members'
 import { flameLevel } from '../../utils/streak'
 import { VIP_NAME } from '../../utils/copy'
 import { formatPlain, formatSigned, formatYuan } from '../../utils/money'
-import { addDays, dayLabel, daysInclusive, today } from '../../utils/dates'
+import { addDays, dayLabel, daysInclusive, shiftMonth, today } from '../../utils/dates'
 
 /** 周期账下次的日子：明天、后天、大后天 */
 function soonLabel(d: string) {
@@ -86,11 +88,24 @@ function Quick({ glyph, label, badge, onPress }: { glyph: string; label: string;
 }
 
 export default function HomePage({ navigation }: TabProps<'Home'>) {
-  const { month, setMonth, excludeAssets, setFamilyView } = useSettings()
+  const insets = useSafeAreaInsets() // 不用原生 SafeAreaView，理由见 components/Screen
+  const { month, setMonth, setFamilyView } = useSettings()
+  // 首页一挂上，趁开屏还盖着（App.tsx 的 SPLASH_MS），把另外三个 tab 在底下先画好：第一次点过去不再“闪一下”。
+  // 开屏这时是静止的，画 tab 再重也看不出卡（原来等 1.5 秒才画，冷启动后马上点 tab 正好赶上没画好）。
+  // 底栏开了 freezeOnBlur，画好后不在看的 tab 不跟着记账重画
+  useEffect(() => {
+    const t = setTimeout(() => {
+      navigation.preload('Stats')
+      navigation.preload('Assets')
+      navigation.preload('Mine')
+    }, 50)
+    return () => clearTimeout(t)
+  }, [navigation])
   // 家庭账本是一家人各自账的汇总，从服务器取；可以在好几个家庭里，首页切到哪个看哪个（记账照样记在我的账本）
   const { viewed: family } = useFamilies()
   const familyView = !!family
-  const mine = useMonthView(month, excludeAssets)
+  // 流水是一笔笔的账，顶上的支出就是下面的合计，含买家当（盘账才只看日常花销）
+  const mine = useMonthView(month, false)
   const fam = useFamilyMonth(familyView ? family!.id : null, month)
   const { summary, groups } = familyView ? fam : mine
   const { reviewCount } = mine
@@ -98,6 +113,8 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
   const isVip = useAuth((a) => !!a.user?.isVip)
   const nudge = useSyncNudge()
   const snoozeNudge = useSettings((st) => st.snoozeSyncNudge)
+  const notifyOff = useNotifyOff()
+  const snoozeNotify = useSettings((st) => st.snoozeNotifyNudge)
   const openSync = async () => {
     if (nudge === 'login') return navigation.navigate('Login')
     await accountActions.turnOnSync() // 点了“暂不开启”会顺手让首页这句 30 天内不再提
@@ -120,7 +137,7 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
   const pull = usePullRefresh(familyView ? () => syncNow().then(fam.reload) : syncNow)
 
   const noSpend = (on: boolean) => {
-    if (attempt(() => dayActions.setNoSpend(on)) && on) useUi.getState().showToast('零花费日，又省下一天')
+    if (attempt(() => dayActions.setNoSpend(on)) && on) useUi.getState().showToast('今天没花钱，又省下一天')
   }
   // 今天还没记：火苗灰着，不说“要断了”；断了也不提断了几天
   const streakText = streak.todayCounted ? `连续记账 ${streak.streak} 天` : streak.streak > 0 ? `已连续 ${streak.streak} 天 · 今天还没记` : '今天记一笔，点起火苗'
@@ -149,14 +166,23 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
       .filter((g) => g.items.length > 0)
   }, [familyView, who, groups, members])
 
-  const exp = useCountUp(summary.expenseCents)
-  const inc = useCountUp(summary.incomeCents)
-  const bal = useCountUp(summary.balanceCents)
   // 用最终值算缩放，计数动画过程中字号不跳
   const scale = moneyScale(formatPlain(summary.expenseCents), formatPlain(summary.incomeCents), formatSigned(summary.balanceCents))
+  // 顶部左右滑换月（和盘账一样）：往左下个月、往右上个月；不能滑到未来的月份
+  const shiftBy = (n: 1 | -1) => {
+    const m = shiftMonth(month, n)
+    if (m <= today().slice(0, 7)) setMonth(m)
+  }
+  const flip = Gesture.Pan()
+    .activeOffsetX([-space.lg, space.lg])
+    .failOffsetY([-space.sm, space.sm])
+    .onEnd((e) => {
+      if (e.translationX <= -48) runOnJS(shiftBy)(1)
+      else if (e.translationX >= 48) runOnJS(shiftBy)(-1)
+    })
 
   return (
-    <SafeAreaView edges={['top']} style={{ flex: 1, backgroundColor: colors.bg }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg, paddingTop: insets.top }}>
       {/* 固定在顶部、不随列表滚动，尽量紧凑（360×640 的小屏也能露出 4 行以上账目）：
           年份·账本 / 月份 + 本月收支 / 预算细条 / 连续记账·在攒的心愿 / 功能入口 */}
       <View style={{ paddingHorizontal: GUTTER, paddingTop: space.xs, paddingBottom: space.xs, gap: space.xs }}>
@@ -181,14 +207,16 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
         </View>
 
         {/* 月份（左：小字年份，大字月份）+ 支出 / 收入 / 结余（右） */}
+        <GestureDetector gesture={flip}>
         <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: space.md }}>
           <YearMonthBlock month={month} onChange={setMonth} />
           <View style={{ flex: 1, flexDirection: 'row', gap: space.sm, paddingBottom: space.xxs }}>
-            <MoneyStat label={excludeAssets && !familyView ? '支出·不含家当' : '支出'} value={formatPlain(exp)} color={amountColor(-summary.expenseCents)} scale={scale} />
-            <MoneyStat label="收入" value={formatPlain(inc)} color={amountColor(summary.incomeCents)} scale={scale} />
-            <MoneyStat label="结余" value={formatSigned(bal)} color={amountColor(summary.balanceCents)} scale={scale} />
+            <MoneyStat label="支出" value={formatPlain(summary.expenseCents)} roll={{ cents: summary.expenseCents }} color={amountColor(-summary.expenseCents)} scale={scale} />
+            <MoneyStat label="收入" value={formatPlain(summary.incomeCents)} roll={{ cents: summary.incomeCents }} color={amountColor(summary.incomeCents)} scale={scale} />
+            <MoneyStat label="结余" value={formatSigned(summary.balanceCents)} roll={{ cents: summary.balanceCents, signed: true }} color={amountColor(summary.balanceCents)} scale={scale} />
           </View>
         </View>
+        </GestureDetector>
 
         {/* 细条：预算（只针对我的账本，家庭账本不设预算）。左边说用了多少，右边进预算页（原来在快捷入口里，用户要求挪到这里） */}
         {familyView ? null : budget.total ? (
@@ -201,6 +229,7 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
                 <Txt v="caption" color={amountColor(budget.total.leftCents)}>
                   {formatYuan(Math.abs(budget.total.leftCents))}
                 </Txt>
+                {budget.total.leftCents > 0 && budget.total.perDayCents ? `，每天可花 ${formatYuan(budget.total.perDayCents)}` : ''}
               </Txt>
               <Txt v="caption" muted>
                 调整 ›
@@ -245,7 +274,7 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
           {!streak.todayCounted ? (
             <Button title="今天没花钱" variant="ghost" size="sm" onPress={() => noSpend(true)} />
           ) : streak.noSpendToday ? (
-            <Button title="撤销零花费" variant="ghost" size="sm" onPress={() => noSpend(false)} />
+            <Button title="其实花了" variant="ghost" size="sm" onPress={() => noSpend(false)} />
           ) : null}
         </View>
 
@@ -304,8 +333,27 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
         contentContainerStyle={{ paddingHorizontal: GUTTER, paddingTop: space.xs, paddingBottom: space.xxl, gap: space.xl }}
         refreshControl={canSync ? <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={colors.active} colors={[colors.active]} /> : undefined}
       >
+        {/* 开了记账提醒但系统通知关着：到点提醒不了，提一句去开（× 关掉 30 天内不再提）。和下面云同步那行同一时间只出一条 */}
+        {notifyOff && !familyView ? (
+          <Section list>
+            <ListRow
+              title="通知没开"
+              subtitle="到点提醒不了你记账，点这里打开"
+              iconColor={colors.seal}
+              glyph="lantern"
+              chevron={false}
+              onPress={() => void turnOnNotifications()}
+              value={
+                <Pressable accessibilityRole="button" accessibilityLabel="先不用，30 天内不再提" hitSlop={space.sm} onPress={snoozeNotify}>
+                  <Icon as={X} size="inline" color={colors.ink3} />
+                </Pressable>
+              }
+            />
+          </Section>
+        ) : null}
+
         {/* 账目只在这台手机上：记满 7 天后提一次开启云同步，× 关掉 30 天内不再提 */}
-        {nudge && !familyView ? (
+        {nudge && !notifyOff && !familyView ? (
           <Section list>
             <ListRow
               title="账目只在这台手机上"
@@ -339,13 +387,13 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
         {familyView && fam.error === 'inactive' ? (
           <EmptyState
             glyph="tab-ledger"
-            text={`「${family!.name}」创建者的${VIP_NAME}到期了，暂时看不到家庭账本。你自己的账照常记在我的账本里。`}
+            text={`「${family!.name}」管理员的${VIP_NAME}到期了，暂时看不到家庭账本。你自己的账照常记在我的账本里。`}
             action={<Button title="看我的账本" size="md" onPress={() => setFamilyView('')} />}
           />
         ) : familyView && !fam.feed && fam.error === 'network' ? (
           <EmptyState glyph="tab-ledger" text="没连上服务器，家庭账本暂时取不到，下拉再试试" />
         ) : familyView && !fam.feed ? null : shown.length === 0 && who ? (
-          <EmptyState glyph="tab-ledger" text="这个月他还没有记账" action={<Button title="看全部" size="md" onPress={() => setWho(null)} />} />
+          <EmptyState glyph="tab-ledger" text="这位家人这个月还没有记账" action={<Button title="看全部" size="md" onPress={() => setWho(null)} />} />
         ) : shown.length === 0 ? (
           <EmptyState
             glyph="tab-ledger"
@@ -374,6 +422,6 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
           ))
         )}
       </Animated.ScrollView>
-    </SafeAreaView>
+    </View>
   )
 }

@@ -54,6 +54,13 @@ export default function RecurringFormPage({ navigation, route }: StackProps<'Rec
   const backfill = paused ? 0 : occurrences(rule, from, today()).length
   const next = paused || backfill ? null : nextDate(rule, addDays(from > today() ? from : today(), -1))
 
+  // 暂停一拨就生效（和掌柜里的开关一样），不用等按保存
+  const togglePaused = (v: boolean) => {
+    if (!attempt(() => recurringActions.setPaused(id!, v))) return false
+    setPaused(v)
+    return true
+  }
+
   const save = () => {
     const cents = parseYuan(amount)
     if (cents === null || cents <= 0) return showAlert('提示', '请输入正确的金额')
@@ -62,10 +69,7 @@ export default function RecurringFormPage({ navigation, route }: StackProps<'Rec
     const ok = attempt(() => {
       // 从一笔账设的：那一笔的日期在开始日之后（含）就算记过了
       if (!id) return recurringActions.create(v, done)
-      // 先暂停再改（免得改的时候顺手补记）；恢复放在最后
-      if (paused && !init?.paused) recurringActions.setPaused(id, true)
       recurringActions.update(id, v)
-      if (!paused && init?.paused) recurringActions.setPaused(id, false)
     })
     if (ok) navigation.goBack()
   }
@@ -86,7 +90,7 @@ export default function RecurringFormPage({ navigation, route }: StackProps<'Rec
         <DateField label="从哪天开始" value={startDate} onChange={setStartDate} display={dayLabel} />
         <ListRow title="设个结束日期" subtitle="比如房租合同到期那天" switchValue={hasEnd} onSwitch={setHasEnd} />
         {hasEnd ? <DateField label="到哪天结束" value={endDate} onChange={setEndDate} display={dayLabel} /> : null}
-        {id ? <ListRow title="暂停" subtitle="暂停期间不自动记，打开后从今天接着记" switchValue={paused} onSwitch={setPaused} /> : null}
+        {id ? <ListRow title="暂停" subtitle="暂停期间不自动记，打开后从今天接着记" switchValue={paused} onSwitch={togglePaused} /> : null}
       </Section>
       <Txt v="small" muted>
         {freqLabel(rule)}记一笔{repeat.freq !== 'day' && repeat.freq !== 'week' && anchorOf(rule).day > 28 ? '（没有这一天的月份记在月底）' : ''}。

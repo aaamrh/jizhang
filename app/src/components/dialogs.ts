@@ -39,7 +39,7 @@ export function removeWithUndo(msg: string, remove: () => void, restore: () => v
 export function showError(e: unknown) {
   if (e instanceof DomainError) return showAlert('提示', e.message)
   console.error(e)
-  showAlert('出错了', '操作没有成功，请稍后再试')
+  showAlert('没弄成', '稍等一下再试试')
 }
 
 /** 执行一个可能抛出业务错误的操作，成功返回 true */

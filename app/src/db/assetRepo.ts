@@ -17,6 +17,11 @@ function fromTxnIds(db: DB, ledgerId: string) {
   )
 }
 
+/** 买这件东西的那笔支出的 id（记账时勾了“家底”生成的才有） */
+export function purchaseTxnId(db: DB, assetId: string): string | undefined {
+  return db.select({ id: t.id }).from(t).where(and(alive(t), eq(t.type, 'expense'), eq(t.assetId, assetId))).get()?.id
+}
+
 export function listAssets(db: DB, ledgerId: string): Asset[] {
   const linked = fromTxnIds(db, ledgerId)
   return db
@@ -35,7 +40,7 @@ export function getAsset(db: DB, id: string): Asset | undefined {
 
 function mustGet(db: DB, id: string) {
   const a = getAsset(db, id)
-  if (!a) throw new DomainError('这件家当已经不存在了')
+  if (!a) throw new DomainError('这件东西已经不存在了')
   return a
 }
 
@@ -65,7 +70,7 @@ export function updateAsset(db: DB, id: string, v: { name: string; note: string;
   const a = mustGet(db, id)
   const lockMoney = a.fromTxn || a.status !== 'holding'
   if (lockMoney && (v.costCents !== a.costCents || v.acquiredOn !== a.acquiredOn)) {
-    throw new DomainError(a.fromTxn ? '买价和日期请到对应的那笔支出里改' : '已出手的家当不能改买价和日期')
+    throw new DomainError(a.fromTxn ? '买价和日期请到对应的那笔支出里改' : '已出手的东西不能改买价和日期')
   }
   checkCost(v.costCents)
   db.update(assets)
@@ -102,7 +107,7 @@ export function addUse(db: DB, id: string) {
 }
 
 function checkEnd(a: Asset, date: string) {
-  if (a.status !== 'holding') throw new DomainError('这件家当已经出手了')
+  if (a.status !== 'holding') throw new DomainError('这件东西已经出手了')
   if (date < a.acquiredOn) throw new DomainError('日期不能早于买入日期')
 }
 
@@ -165,7 +170,7 @@ export function undoAssetEnd(db: DB, id: string) {
 /** 只能删持有中的；由支出生成的，那笔支出保留，只是不再算家当 */
 export function deleteAsset(db: DB, id: string) {
   const a = mustGet(db, id)
-  if (a.status !== 'holding') throw new DomainError('已出手的家当不能删除，可以先撤销')
+  if (a.status !== 'holding') throw new DomainError('已出手的东西不能删除，可以先撤销')
   db.transaction((tx) => {
     tx.update(t).set({ assetId: null, ...touched() }).where(and(alive(t), eq(t.assetId, id))).run()
     tx.update(assets).set(removed()).where(eq(assets.id, id)).run()

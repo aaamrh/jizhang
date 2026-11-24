@@ -14,10 +14,17 @@ import { useBudgets, useBudgetStatus, useCategories, useCurrentLedger } from '..
 import { colors, size } from '../../theme'
 import type { StackProps } from '../../types/navigation'
 import { monthOf, today } from '../../utils/dates'
-import { centsToInput, parseYuan } from '../../utils/money'
+import type { BudgetLine } from '../../types/domain'
+import { centsToInput, formatYuan, parseYuan } from '../../utils/money'
 
 /** 空 = 不设（0）；不合法返回 null */
 const parse = (v: string) => (v.trim() === '' ? 0 : parseYuan(v))
+
+/** 设了预算的分类：这个月花了多少、还剩多少（超了说超出多少） */
+function lineText(l?: BudgetLine) {
+  if (!l) return undefined
+  return l.leftCents >= 0 ? `已花 ${formatYuan(l.spentCents)}，还剩 ${formatYuan(l.leftCents)}` : `已花 ${formatYuan(l.spentCents)}，超出 ${formatYuan(-l.leftCents)}`
+}
 
 export default function BudgetPage({ navigation }: StackProps<'Budget'>) {
   const ledger = useCurrentLedger()
@@ -49,13 +56,13 @@ export default function BudgetPage({ navigation }: StackProps<'Budget'>) {
       <Section title="每月总预算">
         <TextField display value={total} onChangeText={setTotal} placeholder="不设" prefix="¥" keyboardType="decimal-pad" accessibilityLabel="每月总预算" />
         <Txt v="caption" muted>
-          给「{ledger?.name}」定一个每月最多花多少。退款会冲减，买家当也算花钱。留空表示不设。
+          每月最多花多少。退款会抵掉，添置家底也算；不填就不设。
         </Txt>
         {status.total ? <BudgetLineRow line={status.total} /> : null}
       </Section>
 
       <Section list>
-        <ListRow glyph="treasure-bowl" iconColor={colors.gold} title="攒钱目标" subtitle="立个目标，存满记入心愿" onPress={() => navigation.navigate('Achievements')} />
+        <ListRow glyph="treasure-bowl" iconColor={colors.gold} title="心愿" subtitle="立个心愿，攒够了挂一块如愿匾" onPress={() => navigation.navigate('Achievements')} />
       </Section>
 
       <Section list title="分类预算（选填）">
@@ -63,6 +70,7 @@ export default function BudgetPage({ navigation }: StackProps<'Budget'>) {
           <ListRow
             key={c.id}
             title={c.name}
+            subtitle={lineText(status.categories.find((l) => l.categoryId === c.id))}
             leading={<CategoryIcon icon={c.icon} color={c.color} />}
             value={
               <View style={{ width: size.buttonLg * 2.5 }}>

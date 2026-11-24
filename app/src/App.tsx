@@ -1,8 +1,8 @@
 import { useFonts } from 'expo-font'
-import { useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import * as Notifications from 'expo-notifications'
 import { StatusBar } from 'expo-status-bar'
-import { ActivityIndicator, StyleSheet, View } from 'react-native'
+import { StyleSheet, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { KeyboardProvider } from 'react-native-keyboard-controller'
 import { SafeAreaProvider } from 'react-native-safe-area-context'
@@ -11,6 +11,7 @@ import { VipSheet } from './components/VipSheet'
 import { GoalCelebration } from './components/GoalCelebration'
 import { ConsentScreen } from './components/ConsentScreen'
 import { ErrorBoundary } from './components/ErrorBoundary'
+import { SplashQuote } from './components/SplashQuote'
 import { Txt } from './components/Txt'
 import { useGoals } from './hooks/data'
 import { useAppLockWatcher } from './hooks/useAppLock'
@@ -41,6 +42,29 @@ export default function App() {
   const privacyAgreed = useSettings((s) => s.privacyAgreed)
   useAppLockWatcher()
   useExternalRoutes()
+  // 开屏：从启动到首页画好只用一个。至少停 1.5 秒：读得完一句，也趁这段时间把首页和另外三个 tab 在底下画好（像鲨鱼记账那样多停一下）。古话淡入做完（quoteShown）才在下面挂首页，
+  // 挂首页时开屏上没有动画在跑；等画完（两帧之后）再在界面线程上淡出。动画和挂首页错开，哪一段都不卡
+  const [quoteShown, setQuoteShown] = useState(false)
+  const loaded = fontsLoaded && ready && quoteShown
+  const [minShown, setMinShown] = useState(false)
+  const [skipped, setSkipped] = useState(false)
+  const [leaving, setLeaving] = useState(false)
+  const [gone, setGone] = useState(false)
+  useEffect(() => {
+    const t = setTimeout(() => setMinShown(true), SPLASH_MS)
+    return () => clearTimeout(t)
+  }, [])
+  useEffect(() => {
+    if (!loaded || (!minShown && !skipped) || leaving) return
+    // 等首页画出来（下一帧之后）再淡出
+    let id = requestAnimationFrame(() => {
+      id = requestAnimationFrame(() => setLeaving(true))
+    })
+    return () => cancelAnimationFrame(id)
+  }, [loaded, minShown, skipped, leaving])
+  const onGone = useCallback(() => setGone(true), [])
+  const onShown = useCallback(() => setQuoteShown(true), [])
+  const splash = gone || error ? null : <SplashQuote ready={fontsLoaded} leaving={leaving} onSkip={loaded ? () => setSkipped(true) : undefined} onShown={onShown} onGone={onGone} />
 
   // 数据库就绪后：按“今天记没记”重排提醒、刷新桌面小组件、登录后开始同步（回到前台时顺便查待确认的订单）
   useEffect(() => {
@@ -69,32 +93,23 @@ export default function App() {
       </View>
     )
   }
-  if (!fontsLoaded || !ready) {
-    return (
-      <View style={s.center}>
-        <ActivityIndicator color={colors.seal} />
-      </View>
-    )
-  }
-  if (!privacyAgreed) {
-    return (
-      <GestureHandlerRootView style={{ flex: 1 }}>
-        <SafeAreaProvider>
-          <KeyboardProvider>
-            <StatusBar style="dark" />
-            <ConsentScreen
-              onAgree={() => {
-                useSettings.getState().agreePrivacy()
-                void phoneHome()
-              }}
-            />
-            <DialogHost />
-          </KeyboardProvider>
-        </SafeAreaProvider>
-      </GestureHandlerRootView>
-    )
-  }
-  return (
+  // 开屏放在最外层同一个位置：数据没好时下面是空的，好了换成首页（或同意页），开屏不跟着重建
+  const content = !loaded ? null : !privacyAgreed ? (
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <KeyboardProvider>
+          <StatusBar style="dark" />
+          <ConsentScreen
+            onAgree={() => {
+              useSettings.getState().agreePrivacy()
+              void phoneHome()
+            }}
+          />
+          <DialogHost />
+        </KeyboardProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
+  ) : (
     <GestureHandlerRootView style={{ flex: 1 }}>
     <SafeAreaProvider>
       <KeyboardProvider>
@@ -116,7 +131,15 @@ export default function App() {
     </SafeAreaProvider>
     </GestureHandlerRootView>
   )
+  return (
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {content}
+      {splash}
+    </View>
+  )
 }
+
+const SPLASH_MS = 1500
 
 /** 攒钱目标达成时弹出牌匾（数据库就绪后才挂载） */
 function CelebrationHost() {

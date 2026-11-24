@@ -237,23 +237,31 @@ const TIMES: [time: string, label: string][] = [
   ['22:00', '睡前'],
 ]
 
-/** 首次打开时问一次“你一般几点有空记账？”，按回答设每天的提醒 */
+/**
+ * 记完一笔、章盖完以后问一次“明天几点提醒你记一笔？”（原来一打开就问，一笔还没记，多半点“先不用”）。
+ * 按回答设每天的提醒；没给通知权限也记下这个时间，首页会提示去开通知（hooks/notifications 的 useNotifyOff）
+ */
 export function ReminderAsk() {
   const asked = useSettings((s) => s.reminderAsked)
   const locked = useUi((s) => s.locked)
+  const stamp = useUi((s) => s.stamp)
+  const [ready, setReady] = useState(false)
   const [custom, setCustom] = useState<string | null>(null)
-  if (asked || locked) return null
+  useEffect(() => {
+    if (!stamp || asked) return
+    const t = setTimeout(() => setReady(true), STAMP_HOLD_MS + 600) // 等章盖完、淡出
+    return () => clearTimeout(t)
+  }, [stamp, asked])
+  if (asked || locked || !ready) return null
 
   const pick = async (time: string) => {
-    const st = useSettings.getState()
-    if (!(await st.setReminder(true, time))) {
-      st.markReminderAsked()
-      showAlert('没有通知权限', '以后可以在「掌柜 → 记账提醒」里开启')
+    if (!(await useSettings.getState().setReminder(true, time, true))) {
+      showAlert('通知没开', '到点提醒不了你。首页会有一行“去开启”，点一下就能打开')
     }
   }
 
   return (
-    <Sheet visible onClose={() => useSettings.getState().markReminderAsked()} title="你一般几点有空记账？" scroll={false}>
+    <Sheet visible onClose={() => useSettings.getState().markReminderAsked()} title="明天几点提醒你记一笔？" scroll={false}>
       <Txt v="small" muted center style={{ paddingHorizontal: GUTTER, paddingBottom: space.sm }}>
         每天到点提醒一次；当天已经记过账就不打扰。
       </Txt>

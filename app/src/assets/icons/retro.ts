@@ -789,9 +789,9 @@ export const RETRO_ICONS: Record<string, RetroIcon> = {
     ],
   },
   'tab-chest': {
-    label: '家当·箱笼',
+    label: '家底·箱笼',
     group: '导航',
-    keywords: ['家当', '资产'],
+    keywords: ['家底', '家当', '资产'],
     paths: [
       'M3.5 9.5h17v10h-17z',
       'M3.5 9.5V7c0-1.4 1-2.5 2.5-2.5h12c1.5 0 2.5 1.1 2.5 2.5v2.5',

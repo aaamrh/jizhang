@@ -4,14 +4,14 @@ import type { Review, Tier } from '../types/domain'
 export type Necessity = 'necessary' | 'unnecessary' | 'pending'
 
 export const NECESSITIES: Necessity[] = ['necessary', 'unnecessary', 'pending']
-export const NECESSITY_LABEL: Record<Necessity, string> = { necessary: '必要', unnecessary: '非必要', pending: '待定' }
+export const NECESSITY_LABEL: Record<Necessity, string> = { necessary: '必要', unnecessary: '非必要', pending: '待细算' }
 
 /** 盘账、周账、年账顶部的筛选 */
 export const NECESSITY_FILTERS: { value: Necessity | 'all'; label: string }[] = [
   { value: 'all', label: '全部' },
   { value: 'necessary', label: '必要' },
   { value: 'unnecessary', label: '非必要' },
-  { value: 'pending', label: '待定' },
+  { value: 'pending', label: '待细算' },
 ]
 
 export function necessityOf(review: Review | null, tier: Tier | null): Necessity {

@@ -6,3 +6,6 @@ dist/
 
 # Claude Code 本机设置（不提交）
 .claude/settings.local.json
+
+# codegraph 本地索引（每台电脑自己建）
+.codegraph/

@@ -46,7 +46,7 @@ export type RootParams = {
   Invite: { ledgerId: string }
   FamilyCreate: undefined // 新建家庭账本：起名、封面 → 家人档案 → 请帖
   Join: { code?: string } // 邀请链接 zhangfang://invite/<code> 打开这里
-  Vip: { reason?: string } | undefined
+  Vip: { reason?: string; tier?: 'vip' | 'noads' } | undefined
   Achievements: undefined // 心愿：攒钱目标 + 如愿
   GoalForm: { id?: string } | undefined
   GoalFulfill: { id: string } // 攒够之后：圆梦（盖章、写一句话、配张照片）

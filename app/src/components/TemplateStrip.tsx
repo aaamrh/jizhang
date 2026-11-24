@@ -33,7 +33,7 @@ export const TemplateStrip = memo(function TemplateStrip({
     <View style={{ gap: space.xs }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }}>
         <Txt v="caption" muted>
-          {items.length ? '常记 · 点一下记上，长按编辑' : '常记'}
+          常记
         </Txt>
         <Pressable accessibilityRole="button" accessibilityLabel="管理常记" hitSlop={space.sm} onPress={onManage}>
           <Txt v="small" color={colors.seal}>

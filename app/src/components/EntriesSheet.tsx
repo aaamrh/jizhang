@@ -22,6 +22,7 @@ export interface EntriesTarget {
   categoryId: string | null
   necessity: Necessity | 'all'
   excludeAssets?: boolean
+  income?: boolean
 }
 
 /**
@@ -33,7 +34,7 @@ export function EntriesSheet({ target, onClose }: { target: EntriesTarget | null
   const q = useMemo(
     () =>
       target
-        ? { start: target.start, end: target.end, categoryId: target.categoryId, necessity: target.necessity, excludeAssets: target.excludeAssets }
+        ? { start: target.start, end: target.end, categoryId: target.categoryId, necessity: target.necessity, excludeAssets: target.excludeAssets, income: target.income }
         : null,
     [target],
   )

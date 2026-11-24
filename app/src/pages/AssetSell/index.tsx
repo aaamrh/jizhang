@@ -24,7 +24,7 @@ export default function AssetSellPage({ navigation, route }: StackProps<'AssetSe
   if (!a)
     return (
       <Screen>
-        <Txt muted>这件家当已经不存在了</Txt>
+        <Txt muted>这件东西已经不存在了</Txt>
       </Screen>
     )
 

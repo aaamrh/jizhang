@@ -31,7 +31,7 @@ export default function AssetsPage({ navigation }: TabProps<'Assets'>) {
       <Section>
         <View style={{ flexDirection: 'row' }}>
           <Stat label="持有中" value={`${holding.length} 件`} />
-          <Stat label="买入共" value={formatPlain(holdingTotal)} />
+          <Stat label="买价合计" value={formatPlain(holdingTotal)} />
           <Stat label="每天合计" value={formatPlain(perDay)} />
         </View>
       </Section>
@@ -53,7 +53,7 @@ export default function AssetsPage({ navigation }: TabProps<'Assets'>) {
         {list.length === 0 ? (
           <EmptyState
             glyph="tab-chest"
-            text={tab === 'holding' ? '记下买过的东西，看看每天花多少、值不值。\n记支出时勾上「家当」，或在这里添加已有的东西。' : '还没有卖出、丢失或损坏的东西'}
+            text={tab === 'holding' ? '记下买过的东西，看看每天花多少、值不值。\n记支出时勾上「家底」，或在这里添加已有的东西。' : '还没有卖出、丢失或损坏的东西'}
           />
         ) : (
           // 两列宫格；切换“持有中/已出手”时卡片淡入、重新排位

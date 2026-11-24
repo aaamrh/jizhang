@@ -4,6 +4,7 @@ import { users } from './schema.js'
 import { cnDay, cnToday } from './sql.js'
 
 export type IdentityKey = 'phone' | 'wechatId' | 'appleId'
+export type Tier = 'vip' | 'noads'
 
 const escapeLike = (s: string) => s.replace(/[\\%_]/g, '\\$&')
 
@@ -64,23 +65,27 @@ export const userModel = (db: DB) => ({
       .groupBy(day)
   },
 
-  /** 在"现有到期时间和现在中较晚的一个"上加 days 天 */
-  async extendVip(id: string, days: number) {
+  /** 在"现有到期时间和现在中较晚的一个"上加 days 天；tier 决定加在大掌柜还是免广告上 */
+  async extendVip(id: string, days: number, tier: Tier = 'vip') {
+    const col = tier === 'noads' ? users.noAdsUntil : users.vipUntil
+    const key = tier === 'noads' ? 'noAdsUntil' : 'vipUntil'
     const rows = await db
       .update(users)
-      .set({ vipUntil: sql`greatest(coalesce(${users.vipUntil}, now()), now()) + make_interval(days => ${days}::int)` })
+      .set({ [key]: sql`greatest(coalesce(${col}, now()), now()) + make_interval(days => ${days}::int)` })
       .where(eq(users.id, id))
-      .returning({ vipUntil: users.vipUntil })
+      .returning({ vipUntil: users.vipUntil, noAdsUntil: users.noAdsUntil })
     return rows[0]
   },
 
   /** 退款扣回天数，最多扣到现在 */
-  async shortenVip(id: string, days: number) {
+  async shortenVip(id: string, days: number, tier: Tier = 'vip') {
+    const col = tier === 'noads' ? users.noAdsUntil : users.vipUntil
+    const key = tier === 'noads' ? 'noAdsUntil' : 'vipUntil'
     await db
       .update(users)
       .set({
-        vipUntil: sql`case when ${users.vipUntil} is null then null
-          else greatest(now(), ${users.vipUntil} - make_interval(days => ${days}::int)) end`,
+        [key]: sql`case when ${col} is null then null
+          else greatest(now(), ${col} - make_interval(days => ${days}::int)) end`,
       })
       .where(eq(users.id, id))
   },

@@ -71,7 +71,7 @@ export default function AchievementsPage({ navigation }: StackProps<'Achievement
       <Section>
         <View style={{ flexDirection: 'row' }}>
           <Stat label="如愿" value={`${achieved.length} 块`} v="title" />
-          <Stat label="在攒" value={`${active.length}`} v="title" />
+          <Stat label={`在攒 ${active.length} 个`} value={formatPlain(active.reduce((s, g) => s + g.balanceCents, 0))} v="title" />
           <Stat label="累计攒下" value={formatPlain(totalSaved)} v="title" />
         </View>
       </Section>

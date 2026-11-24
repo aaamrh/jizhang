@@ -31,7 +31,7 @@ export default function GoalFormPage({ navigation, route }: StackProps<'GoalForm
   const [hasDeadline, setHasDeadline] = useState(goal ? !!goal.deadline : true)
   const [deadline, setDeadline] = useState(goal?.deadline ?? threeMonthsLater())
 
-  useLayoutEffect(() => navigation.setOptions({ title: id ? '修改目标' : '立个目标' }), [navigation, id])
+  useLayoutEffect(() => navigation.setOptions({ title: id ? '修改心愿' : '立个心愿' }), [navigation, id])
 
   const cents = parseYuan(amount)
   const tier = cents && cents > 0 ? tierName(tierOf(cents)) : null
@@ -66,7 +66,7 @@ export default function GoalFormPage({ navigation, route }: StackProps<'GoalForm
         {hasDeadline ? <DateField label="期限" value={deadline} onChange={setDeadline} display={dayLabel} /> : null}
       </Section>
       <Txt v="small" muted>
-        立下目标后会有一个专属储钱罐。从银行卡、微信「存一笔」进去，算转账，不算支出。攒够了，它会变成一块牌匾挂进心愿；钱用在了想做的事上，再盖一枚“圆梦”印。攒钱是为了好好生活，别太苛刻自己。
+        每个心愿有一个专属储钱罐，往里「存一笔」算转账，不算支出。攒钱是为了好好生活，别太委屈自己。
       </Txt>
       {id && goal?.status === 'active' ? <Button title="先收起来" variant="ghost" onPress={putAway} /> : null}
     </Screen>

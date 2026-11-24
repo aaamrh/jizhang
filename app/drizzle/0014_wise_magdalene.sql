@@ -1,0 +1,2 @@
+CREATE INDEX `txn_wallet_flow_idx` ON `transactions` (`ledger_id`,`wallet_id`,`type`,`amount_cents`,`deleted_at`);--> statement-breakpoint
+CREATE INDEX `txn_date_idx` ON `transactions` (`date`,`deleted_at`,`recurring_id`);

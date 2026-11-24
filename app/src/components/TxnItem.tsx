@@ -59,7 +59,7 @@ export function TxnItem({
     t.note.trim() ? (t.type === 'transfer' ? '转账' : t.categoryName) : null,
     t.type === 'transfer' ? (t.note.trim() ? `${t.walletName} → ${t.toWalletName ?? '已删除的钱袋'}` : '转账') : t.walletName,
     who,
-    t.assetId ? '家当' : null,
+    t.assetId ? '家底' : null,
     review ? `细算：${review}` : null,
   ]
   return (

@@ -39,7 +39,7 @@ function Shortcut({ glyph, label, onPress }: { glyph: string; label: string; onP
 }
 
 export default function MinePage({ navigation }: TabProps<'Mine'>) {
-  const { reminderEnabled, reminderTime, setReminder, weeklyEnabled, setWeekly, reviewEnabled, setReviewReminder, lockEnabled, setLock, setElderMode } = useSettings()
+  const { reminderEnabled, reminderTime, setReminder, weeklyEnabled, setWeekly, reviewEnabled, setReviewReminder, setReminderTime, lockEnabled, setLock, setElderMode } = useSettings()
   const streak = useStreak()
   const txnCount = useTxnCount()
   const achieved = useGoals().filter((g) => g.status === 'achieved')
@@ -85,7 +85,7 @@ export default function MinePage({ navigation }: TabProps<'Mine'>) {
         onPress={() => navigation.navigate(user ? 'Account' : 'Login')}
         avatar={<Seal char={user ? Array.from(user.nickname)[0] ?? '账' : '账'} filled />}
         name={user ? user.nickname : '登录 / 注册'}
-        sub={user ? (syncConsent ? '云同步已开启' : '云同步未开启，账目只在本机') : '换手机不丢账，还能和家人一起记'}
+        sub={user ? (syncConsent ? '云同步已开启' : '云同步没开，账目只在这台手机上') : '换手机不丢账，还能和家人一起记'}
       />
 
       <Section>
@@ -130,15 +130,20 @@ export default function MinePage({ navigation }: TabProps<'Mine'>) {
           <Shortcut glyph="abacus" label="预算" onPress={() => navigation.navigate('Budget')} />
           <Shortcut glyph="thread-book" label="账本" onPress={() => navigation.navigate('Ledgers')} />
           <Shortcut glyph="compass" label="校准余额" onPress={() => navigation.navigate('Calibrate', {})} />
-          <Shortcut glyph="letter" label="导出导入" onPress={() => navigation.navigate('Backup')} />
+          <Shortcut glyph="tag" label="标签" onPress={() => navigation.navigate('Tags')} />
+          <Shortcut glyph="letter" label="导出与导入" onPress={() => navigation.navigate('Backup')} />
         </View>
       </Section>
 
-      <Section list animateRows title="习惯">
-        <ListRow glyph="oil-lamp" title="记账提醒" subtitle="每天定时提醒，当天记过就不提醒" switchValue={reminderEnabled} onSwitch={toggleReminder} />
-        {reminderEnabled ? <DateField label="提醒时间" mode="time" value={reminderTime} onChange={(t) => setReminder(true, t)} /> : null}
-        <ListRow glyph="scroll" title="每周日看看这周的账" subtitle="周日晚上 8 点提醒，点开是盘账里的这一周" switchValue={weeklyEnabled} onSwitch={toggleWeekly} />
-        <ListRow glyph="steelyard" title="每晚提醒细算" subtitle="这个月有还没细算的花销，晚上 8 点提醒一次；桌面图标上显示还有几笔" switchValue={reviewEnabled} onSwitch={toggleReview} />
+      {/* 三种提醒共用一个时间，一晚最多一条（原来记账能设时间、另两个固定晚上 8 点，用户觉得怪） */}
+      <Section list animateRows title="提醒 · 每晚最多一条">
+        <ListRow glyph="oil-lamp" title="记账提醒" subtitle="今天还没记账，到点提醒记一笔" switchValue={reminderEnabled} onSwitch={toggleReminder} />
+        <ListRow glyph="steelyard" title="细算提醒" subtitle="有花销还没细算，到点提醒看一看" switchValue={reviewEnabled} onSwitch={toggleReview} />
+        <ListRow glyph="scroll" title="每周回看" subtitle="每周日到点提醒，看看这周钱花在了哪" switchValue={weeklyEnabled} onSwitch={toggleWeekly} />
+        {reminderEnabled || reviewEnabled || weeklyEnabled ? <DateField label="提醒时间" mode="time" value={reminderTime} onChange={(t) => setReminderTime(t)} /> : null}
+      </Section>
+
+      <Section list>
         <ListRow glyph="lock" title="应用锁" subtitle="打开时需要指纹、面容或手机密码" switchValue={lockEnabled} onSwitch={toggleLock} />
       </Section>
 

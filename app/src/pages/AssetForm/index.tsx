@@ -7,6 +7,7 @@ import { Section } from '../../components/Section'
 import { TextField } from '../../components/TextField'
 import { Txt } from '../../components/Txt'
 import { assetActions } from '../../hooks/actions'
+import { colors } from '../../theme'
 import { useAsset } from '../../hooks/data'
 import type { StackProps } from '../../types/navigation'
 import { dayLabel, today } from '../../utils/dates'
@@ -22,8 +23,9 @@ export default function AssetFormPage({ navigation, route }: StackProps<'AssetFo
   const [note, setNote] = useState(a?.note ?? '')
   // 由支出生成的、或已出手的，买价和日期不能在这里改
   const locked = !!a && (a.fromTxn || a.status !== 'holding')
+  const purchase = a?.fromTxn ? assetActions.purchaseTxn(a.id) : undefined
 
-  useLayoutEffect(() => navigation.setOptions({ title: id ? '编辑家当' : '添加家当' }), [navigation, id])
+  useLayoutEffect(() => navigation.setOptions({ title: id ? '编辑' : '添置' }), [navigation, id])
 
   const save = () => {
     const cents = locked ? a!.costCents : parseYuan(cost)
@@ -44,7 +46,12 @@ export default function AssetFormPage({ navigation, route }: StackProps<'AssetFo
       {locked ? (
         <Txt v="small" muted>
           买价 {formatYuan(a!.costCents)}，{a!.acquiredOn} 买入。
-          {a!.fromTxn ? '这件是记账时生成的，买价和日期请到那笔支出里改。' : '已出手的家当不能改买价和日期。'}
+          {a!.fromTxn ? '这件是记账时生成的，买价和日期请到那笔支出里改。' : '已出手的东西不能改买价和日期。'}
+          {purchase ? (
+            <Txt v="small" color={colors.ink} onPress={() => navigation.navigate('EntryEdit', { id: purchase })}>
+              {' '}去看那笔支出 ›
+            </Txt>
+          ) : null}
         </Txt>
       ) : (
         <>
@@ -54,7 +61,7 @@ export default function AssetFormPage({ navigation, route }: StackProps<'AssetFo
           </Section>
           {!id ? (
             <Txt v="caption" muted>
-              手动添加的家当不会从钱袋里扣钱，适合记下以前买的东西。保存后可以拍张照片。
+              手动添加的东西不会从钱袋里扣钱，适合记下以前买的东西。保存后可以拍张照片。
             </Txt>
           ) : null}
         </>

@@ -22,6 +22,10 @@ export interface User {
   providers: Provider[]
   vipUntil: string | null
   isVip: boolean
+  /** 免广告会员到期时间（和大掌柜各算各的） */
+  noAdsUntil?: string | null
+  /** 不放广告：大掌柜或免广告任一有效 */
+  adFree?: boolean
   createdAt: string
 }
 
@@ -103,8 +107,12 @@ export interface SyncResponse {
   rejected: { entity: Entity; id: string; reason: 'forbidden' | 'conflict' | 'invalid' }[]
 }
 
+export type Tier = 'vip' | 'noads'
+
 export interface Product {
   id: string
+  /** 哪一档：大掌柜 / 免广告（旧服务器没有这个字段，当大掌柜） */
+  tier?: Tier
   name: string
   days: number
   priceCents: number

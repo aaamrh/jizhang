@@ -12,11 +12,11 @@ import { largestExpenseId, monthSummary, rangeSummary } from './statsRepo'
 import { getTxnView } from './txnRepo'
 
 /** 盘账“周”视图另外显示的：最大的一笔、这周记了几天。start 是周一 */
-export function weekReport(db: DB, ledgerId: string, start: string): WeekReport {
-  const largest = largestExpenseId(db, ledgerId, start, addDays(start, 7))
+export function weekReport(db: DB, ledgerId: string, start: string, end = addDays(start, 7)): WeekReport {
+  const largest = largestExpenseId(db, ledgerId, start, end)
   const days = new Set(recordedDays(db))
   let recordDays = 0
-  for (let i = 0; i < 7; i++) if (days.has(addDays(start, i))) recordDays++
+  for (let d = start; d < end; d = addDays(d, 1)) if (days.has(d)) recordDays++
   return { largest: (largest && getTxnView(db, largest)) || null, recordDays }
 }
 
@@ -25,7 +25,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export function yearReport(db: DB, ledgerId: string, year: number, now = today(), filter: Necessity | 'all' = 'all'): YearReport {
   const y = String(year)
   const months = Array.from({ length: 12 }, (_, i) => {
-    const s = monthSummary(db, ledgerId, `${y}-${pad(i + 1)}`)
+    const s = monthSummary(db, ledgerId, `${y}-${pad(i + 1)}`, true) // 和盘账一样不含家底
     return { month: s.month, incomeCents: s.incomeCents, expenseCents: s.expenseCents }
   })
 
@@ -39,7 +39,7 @@ export function yearReport(db: DB, ledgerId: string, year: number, now = today()
   const days = [...new Set(recordedDays(db))].filter((d) => d.startsWith(`${y}-`) && d <= now)
   return {
     year,
-    summary: rangeSummary(db, ledgerId, `${y}-01-01`, `${year + 1}-01-01`, false, filter),
+    summary: rangeSummary(db, ledgerId, `${y}-01-01`, `${year + 1}-01-01`, true, filter),
     months,
     assetsAdded: added.length,
     bestAsset,

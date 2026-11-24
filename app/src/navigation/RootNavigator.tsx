@@ -60,7 +60,7 @@ const theme: Theme = {
 
 function Tabs() {
   return (
-    <Tab.Navigator screenOptions={{ headerShown: false }} tabBar={(props) => <TabBar {...props} />}>
+    <Tab.Navigator screenOptions={{ headerShown: false, freezeOnBlur: true /* 不在看的页不跟着每次写库重查重画 */ }} tabBar={(props) => <TabBar {...props} />}>
       <Tab.Screen name="Home" component={HomePage} />
       <Tab.Screen name="Stats" component={StatsPage} />
       <Tab.Screen name="Assets" component={AssetsPage} />
@@ -100,14 +100,14 @@ export function RootNavigator() {
         <Stack.Screen name="Recurrings" component={RecurringsPage} options={{ title: '定时记账' }} />
         <Stack.Screen name="RecurringForm" component={RecurringFormPage} options={{ title: '定时记账' }} />
         <Stack.Screen name="Achievements" component={AchievementsPage} options={{ title: '心愿' }} />
-        <Stack.Screen name="GoalForm" component={GoalFormPage} options={{ title: '攒钱目标' }} />
+        <Stack.Screen name="GoalForm" component={GoalFormPage} options={{ title: '心愿' }} />
         <Stack.Screen name="GoalFulfill" component={GoalFulfillPage} options={{ title: '圆梦' }} />
         <Stack.Screen name="Search" component={SearchPage} options={{ title: '搜索' }} />
         <Stack.Screen name="Calendar" component={CalendarPage} options={{ title: '记账日历' }} />
         <Stack.Screen name="Tag" component={TagPage} options={{ title: '标签' }} />
         <Stack.Screen name="Tags" component={TagsPage} options={{ title: '标签' }} />
-        <Stack.Screen name="AssetDetail" component={AssetDetailPage} options={{ title: '家当' }} />
-        <Stack.Screen name="AssetForm" component={AssetFormPage} options={{ title: '添加家当' }} />
+        <Stack.Screen name="AssetDetail" component={AssetDetailPage} options={{ title: '家底' }} />
+        <Stack.Screen name="AssetForm" component={AssetFormPage} options={{ title: '添置' }} />
         <Stack.Screen name="AssetSell" component={AssetSellPage} options={{ title: '卖出' }} />
         <Stack.Screen name="Calibrate" component={CalibratePage} options={{ title: '校准余额' }} />
         <Stack.Screen name="Wallets" component={WalletsPage} options={{ title: '钱袋' }} />

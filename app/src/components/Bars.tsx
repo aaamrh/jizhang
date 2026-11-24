@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Pressable, View } from 'react-native'
-import Svg, { Line } from 'react-native-svg'
+import Svg, { Circle, Line, Path } from 'react-native-svg'
 import { amountColor, colors, expenseColor, hairline, necessityColors, overColor, radius, size, space, tierColors, type } from '../theme'
 import type { BudgetLine } from '../types/domain'
 import { NECESSITIES, NECESSITY_LABEL, type Necessity } from '../utils/necessity'
@@ -75,6 +75,7 @@ export function RankRow({
   color = colors.green,
   leading,
   onPress,
+  income,
 }: {
   label: string
   cents: number
@@ -84,6 +85,8 @@ export function RankRow({
   leading?: ReactNode
   /** 点开看这一项的明细 */
   onPress?: () => void
+  /** 收入（金额用绿色） */
+  income?: boolean
 }) {
   return (
     <Pressable
@@ -102,7 +105,7 @@ export function RankRow({
             {formatShare(cents, total)}
           </Txt>
           <View style={{ flex: 1 }} />
-          <Txt serif color={expenseColor}>{formatPlain(cents)}</Txt>
+          <Txt serif color={income ? amountColor(cents) : expenseColor}>{formatPlain(cents)}</Txt>
         </View>
         <Track ratio={cents / Math.max(1, max)} color={color} />
       </View>
@@ -273,6 +276,112 @@ export function SpendBars({
           })}
         </View>
       ) : null}
+    </View>
+  )
+}
+
+/**
+ * 月视图的累计线：从 1 号起，花的钱一路累加。实线是这个月（到今天），虚线是上个月一整月，
+ * 设了预算再画一道金色横线。比每天一根柱子更能看出“花得快还是慢、月底会不会超”（房租这种大头不会戳出一根尖）。
+ * cur / prev：每天累计到当天的钱（cur 只到今天）；days：这个月有几天；onPick：点到第几天（从 0 起）
+ */
+export function CumulativeLine({
+  cur,
+  prev,
+  days,
+  color,
+  budgetCents,
+  prevLabel,
+  onPick,
+}: {
+  cur: number[]
+  prev: number[]
+  days: number
+  color: string
+  budgetCents?: number | null
+  prevLabel: string
+  onPick?: (day: number) => void
+}) {
+  const [w, setW] = useState(0)
+  const top = type.caption.lineHeight + space.xxs // 线头上方留给金额
+  const plot = size.chart - top
+  const curEnd = cur.at(-1) ?? 0
+  const prevEnd = prev.at(-1) ?? 0
+  const budget = budgetCents && budgetCents > 0 ? budgetCents : 0
+  const max = Math.max(1, curEnd, prevEnd, budget)
+  const x = (i: number) => (days <= 1 ? 0 : (i / (days - 1)) * w)
+  const y = (v: number) => top + plot - (Math.max(0, v) / max) * plot
+  const path = (vals: number[]) => vals.slice(0, days).map((v, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(v).toFixed(1)}`).join(' ')
+  const lastI = cur.length - 1
+  const endX = lastI >= 0 ? x(lastI) : 0
+  const labelLeft = Math.min(Math.max(0, endX - PEAK_W / 2), w - PEAK_W)
+  const labelAlign = labelLeft <= 0 ? 'left' : labelLeft >= w - PEAK_W ? 'right' : 'center'
+  const axis = [1, 10, 20, days]
+  return (
+    <View onLayout={(e) => setW(e.nativeEvent.layout.width)} style={{ gap: space.xxs }}>
+      <Pressable
+        disabled={!onPick || lastI < 0}
+        accessibilityRole={onPick ? 'button' : undefined}
+        accessibilityLabel={`这个月到今天花了 ${formatYuan(curEnd)}，${prevLabel}一共 ${formatYuan(prevEnd)}${budget ? `，预算 ${formatYuan(budget)}` : ''}`}
+        onPress={(e) => {
+          if (!onPick || w <= 0) return
+          const d = Math.round((e.nativeEvent.locationX / w) * (days - 1))
+          onPick(Math.min(Math.max(0, d), lastI))
+        }}
+        style={{ height: size.chart }}
+      >
+        {w > 0 ? (
+          <Svg width={w} height={size.chart}>
+            <Line x1={0} y1={top + plot} x2={w} y2={top + plot} stroke={colors.hair} strokeWidth={hairline} />
+            {budget ? <Line x1={0} y1={y(budget)} x2={w} y2={y(budget)} stroke={colors.gold} strokeWidth={1} strokeDasharray="4 3" /> : null}
+            {prev.length > 1 ? <Path d={path(prev)} stroke={colors.ink3} strokeWidth={1.5} strokeDasharray="4 3" fill="none" /> : null}
+            {cur.length > 1 ? <Path d={path(cur)} stroke={color} strokeWidth={2} fill="none" strokeLinejoin="round" strokeLinecap="round" /> : null}
+            {lastI >= 0 ? <Circle cx={endX} cy={y(curEnd)} r={3} fill={color} /> : null}
+          </Svg>
+        ) : null}
+        {w > 0 && lastI >= 0 ? (
+          <Txt v="caption" numberOfLines={1} style={{ position: 'absolute', width: PEAK_W, left: labelLeft, top: Math.max(0, y(curEnd) - top), textAlign: labelAlign }}>
+            {formatPlain(curEnd)}
+          </Txt>
+        ) : null}
+        {w > 0 && budget ? (
+          <Txt v="caption" color={colors.gold} style={{ position: 'absolute', left: 0, top: Math.max(0, y(budget) - top), paddingRight: space.xxs, backgroundColor: colors.surface }}>
+            预算 {formatYuan(budget)}
+          </Txt>
+        ) : null}
+      </Pressable>
+      {w > 0 ? (
+        <View pointerEvents="none" style={{ height: type.caption.lineHeight }}>
+          {axis.map((d, k) => {
+            const cx = x(d - 1)
+            const left = Math.min(Math.max(0, cx - AXIS_W / 2), w - AXIS_W)
+            const align = k === 0 ? 'left' : k === axis.length - 1 ? 'right' : 'center'
+            return (
+              <Txt key={d} v="caption" muted style={{ position: 'absolute', width: AXIS_W, left: k === 0 ? 0 : k === axis.length - 1 ? w - AXIS_W : left, textAlign: align }}>
+                {d}
+              </Txt>
+            )
+          })}
+        </View>
+      ) : null}
+      {/* 图例：实线这个月、虚线上个月 */}
+      <View style={{ flexDirection: 'row', gap: space.md }}>
+        <Legend color={color} label="这个月" />
+        {prev.length > 1 ? <Legend color={colors.ink3} label={prevLabel} dashed /> : null}
+      </View>
+    </View>
+  )
+}
+
+function Legend({ color, label, dashed }: { color: string; label: string; dashed?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xxs }}>
+      <Svg width={space.md} height={2}>
+        <Line x1={0} y1={1} x2={space.md} y2={1} stroke={color} strokeWidth={2} strokeDasharray={dashed ? '3 2' : undefined} />
+      </Svg>
+      <Txt v="caption" muted>
+        {label}
+      </Txt>
     </View>
   )
 }

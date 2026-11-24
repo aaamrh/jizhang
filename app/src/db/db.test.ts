@@ -8,7 +8,7 @@ import { DomainError, type DB } from './core'
 import { createLedger, ensurePersonalLedger, listLedgers } from './ledgerRepo'
 import { assets as assetsT, categories as categoriesT, transactions as txnsT, wallets as walletsT } from './schema'
 import { defaultId } from './seed'
-import { monthSummary } from './statsRepo'
+import { largestExpenseId, monthSummary } from './statsRepo'
 import { makeTestDb } from './testDb'
 import {
   countTxns,
@@ -103,6 +103,23 @@ describe('钱袋余额', () => {
 })
 
 describe('月度统计', () => {
+  it('盘账不含家当：支出、分类只算日常花销，买家当另算，结余照样扣掉；收入按分类；最大的一笔不算家当', () => {
+    createTxn(db, L, tx({ type: 'income', amountCents: 800_000, categoryId: C['工资']! }))
+    createTxn(db, L, tx({ type: 'income', amountCents: 50_000, categoryId: C['红包礼金']! }))
+    expense('外出就餐', 30_000)
+    const phone = expense('数码', 600_000, { asset: { name: '手机' } })
+    const daily = monthSummary(db, L, '2026-11', true)
+    expect(daily).toMatchObject({ expenseCents: 30_000, assetCents: 600_000, balanceCents: 850_000 - 30_000 - 600_000 })
+    expect(daily.categories.map((c) => c.name)).toEqual(['外出就餐'])
+    expect(daily.incomeCategories.map((c) => [c.name, c.cents])).toEqual([
+      ['工资', 800_000],
+      ['红包礼金', 50_000],
+    ])
+    // 流水（含家当）：结余一样，支出含手机
+    expect(monthSummary(db, L, '2026-11')).toMatchObject({ expenseCents: 630_000, balanceCents: 220_000 })
+    expect(largestExpenseId(db, L, '2026-11-01', '2026-12-01')).not.toBe(phone)
+  })
+
   it('退款冲减对应分类；转账不计收支；分档占比', () => {
     createTxn(db, L, tx({ type: 'income', amountCents: 800_000, categoryId: C['工资']! }))
     expense('住房', 300_000)

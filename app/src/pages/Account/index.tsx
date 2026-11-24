@@ -41,12 +41,12 @@ export default function AccountPage({ navigation }: StackProps<'Account'>) {
     if (bound(p)) {
       if (await confirm(`解绑${PROVIDER_LABEL[p]}？`, '解绑后不能再用它登录这个账号。', '解绑', true)) await accountActions.unbind(p)
     } else if (p === 'phone') setBindingPhone(true)
-    else if (p === 'wechat' && !wechatAvailable()) showAlert('提示', '当前环境不支持微信登录')
+    else if (p === 'wechat' && !wechatAvailable()) showAlert('提示', '这台手机暂时用不了微信登录')
     else await accountActions.bind(p)
   }
 
   const logout = async () => {
-    if (await confirm('退出登录？', '这台手机上的家庭账本会被移除（云端还在），个人账本保留在本机。', '退出')) {
+    if (await confirm('退出登录？', '这台手机上不再显示家庭账本（云端还在），我的账本照旧。', '退出')) {
       await accountActions.logout()
     }
   }
@@ -55,12 +55,12 @@ export default function AccountPage({ navigation }: StackProps<'Account'>) {
     const days = vipDaysLeft(user.vipUntil)
     // 回不去：按住才生效（代替原来的两次确认）
     const vip = days > 0 ? `\n${VIP_NAME}还剩 ${days} 天，注销后作废，不退款。` : ''
-    const msg = `服务器上的账号和同步的账目会全部删除，不能恢复；这台手机上的个人账本会保留。${vip}\n你建的家庭账本会转给其他成员，没有其他成员的会被删除。`
+    const msg = `服务器上的账号和同步的账目会全部删除，不能恢复；这台手机上我的账本会保留。${vip}\n你建的家庭账本会转给其他成员，没有其他成员的会被删除。`
     if (!(await confirmHold('注销账号？', msg, '按住注销'))) return
     await accountActions.deleteAccount()
   }
 
-  const syncText = syncing ? '正在同步…' : syncError ? `上次同步失败：${syncError}` : lastSyncAt ? `已同步 · ${timeLabel(lastSyncAt)}` : '已开启'
+  const syncText = syncing ? '正在同步…' : syncError ? `上次没同步上：${syncError}` : lastSyncAt ? `已同步 · ${timeLabel(lastSyncAt)}` : '已开启'
 
   return (
     <Screen>
@@ -105,7 +105,7 @@ export default function AccountPage({ navigation }: StackProps<'Account'>) {
       ) : null}
 
       {syncConsent ? (
-        <Section list title="云同步：账目加密传输，换手机登录即可恢复">
+        <Section list title="云同步">
           <ListRow title="同步状态" subtitle={syncText} value="立即同步" onPress={() => void syncNow()} />
         </Section>
       ) : (

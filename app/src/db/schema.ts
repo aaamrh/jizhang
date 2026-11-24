@@ -101,6 +101,10 @@ export const transactions = sqliteTable(
     index('txn_to_wallet_idx').on(t.toWalletId),
     index('txn_category_idx').on(t.categoryId),
     index('txn_asset_idx').on(t.assetId),
+    // 算钱袋余额（walletFlows）只读索引就够，不回表；账多了以后这条查询最贵
+    index('txn_wallet_flow_idx').on(t.ledgerId, t.walletId, t.type, t.amountCents, t.deletedAt),
+    // 连续记账天数、今天记没记：按日期找，不扫全表
+    index('txn_date_idx').on(t.date, t.deletedAt, t.recurringId),
   ],
 )
 

@@ -26,6 +26,9 @@ export function createUserBiz(models: Models, purgeFiles: (ledgerIds: string[]) 
         providers: providersOf(u),
         vipUntil: u.vipUntil?.toISOString() ?? null,
         isVip: isVip(u),
+        noAdsUntil: u.noAdsUntil?.toISOString() ?? null,
+        /** 不放广告：大掌柜或免广告任一有效 */
+        adFree: isVip(u) || (!!u.noAdsUntil && u.noAdsUntil > new Date()),
         createdAt: u.createdAt.toISOString(),
       }
     },

@@ -71,7 +71,7 @@ export default function CategoryFormPage({ navigation, route }: StackProps<'Cate
       </Section>
 
       {type === 'expense' ? (
-        <Section list title="必要程度（只用在统计里，记账时不显示）">
+        <Section list title="必要程度（这一类的账默认怎么算，细算时可以改）">
           {TIERS.map((t) => (
             <ListRow
               key={t}
@@ -89,7 +89,7 @@ export default function CategoryFormPage({ navigation, route }: StackProps<'Cate
       {id && cur ? (
         system ? (
           <Txt v="small" muted>
-            「变卖」是系统分类，家当卖出时自动使用，不能隐藏或合并。
+            「变卖」是系统分类，卖掉家底里的东西时自动使用，不能隐藏或合并。
           </Txt>
         ) : (
           <Section list>

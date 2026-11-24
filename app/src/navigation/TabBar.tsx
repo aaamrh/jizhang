@@ -18,7 +18,7 @@ import type { TabParams } from '../types/navigation'
 const META: Record<keyof TabParams, { label: string; glyph: TabName }> = {
   Home: { label: '流水', glyph: 'ledger' },
   Stats: { label: '盘账', glyph: 'stats' },
-  Assets: { label: '家当', glyph: 'chest' },
+  Assets: { label: '家底', glyph: 'chest' },
   Mine: { label: '掌柜', glyph: 'me' },
 }
 
@@ -102,7 +102,7 @@ export function TabBar({ state, navigation }: BottomTabBarProps) {
       </View>
       {tab(2)}
       {tab(3)}
-      <Sheet visible={quick} onClose={() => setQuick(false)} title="常记 · 点一下就记上">
+      <Sheet visible={quick} onClose={() => setQuick(false)} title="常记">
         <TemplateList
           items={templates}
           onRecord={(t) => {

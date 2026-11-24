@@ -8,6 +8,8 @@ import { RetroGlyph } from './RetroGlyph'
 import { ChevronDown, ChevronLeft, ChevronRight, X } from './icons/ui'
 import { Txt, type TxtVariant } from './Txt'
 import { periodBlockText, type PeriodKind } from '../utils/dates'
+import { formatPlain, formatSigned } from '../utils/money'
+import { useCountUp } from './motion'
 
 /** 空状态：远山淡墨作底、前面一件器物，留白 + 一句话 + 可选按钮 */
 export function EmptyState({ glyph, text, action }: { glyph?: string; text: string; action?: ReactNode }) {
@@ -173,7 +175,14 @@ export function PeriodBlock({
  * onClear：标签换成一枚可以点掉的小胶囊（盘账筛了“非必要”时显示“非必要 ✕”，点了回到全部）；
  * 胶囊比标签高，所以数值都贴着底边，三个数字仍在一条线上
  */
-export function MoneyStat({ label, value, color, scale = 1, onClear }: { label: string; value: string; color?: string; scale?: number; onClear?: () => void }) {
+/** 滚动的数字：单独一个小组件，滚动时每帧只重画这几个字（原来在页面里滚，每帧重画整页） */
+function Rolling({ cents, signed }: { cents: number; signed?: boolean }) {
+  const n = useCountUp(cents)
+  return signed ? formatSigned(n) : formatPlain(n)
+}
+
+/** roll：金额变了就滚过去（value 仍要给最终值，用来算缩放） */
+export function MoneyStat({ label, value, color, scale = 1, onClear, roll }: { label: string; value: string; color?: string; scale?: number; onClear?: () => void; roll?: { cents: number; signed?: boolean } }) {
   return (
     <View style={{ flex: 1, alignItems: 'flex-end', justifyContent: 'flex-end', gap: space.xxs, minWidth: 0 }}>
       {onClear ? (
@@ -206,7 +215,7 @@ export function MoneyStat({ label, value, color, scale = 1, onClear }: { label: 
         minimumFontScale={0.5}
         style={{ alignSelf: 'stretch', textAlign: 'right', fontSize: type.h2.fontSize * scale, lineHeight: type.h2.lineHeight }}
       >
-        {value}
+        {roll ? <Rolling cents={roll.cents} signed={roll.signed} /> : value}
       </Txt>
     </View>
   )

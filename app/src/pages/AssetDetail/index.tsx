@@ -4,6 +4,7 @@ import { AssetCover } from '../../components/AssetCard'
 import { Button } from '../../components/Button'
 import { Chip, Segmented } from '../../components/Chip'
 import { PressScale } from '../../components/motion'
+import { PhotoViewer } from '../../components/PhotoViewer'
 import { Picker } from '../../components/Picker'
 import { DateField } from '../../components/DateField'
 import { attempt, confirm } from '../../components/dialogs'
@@ -39,7 +40,7 @@ export default function AssetDetailPage({ navigation, route }: StackProps<'Asset
   if (!a)
     return (
       <Screen>
-        <Txt muted>这件家当已经不存在了</Txt>
+        <Txt muted>这件东西已经不存在了</Txt>
       </Screen>
     )
   const c = assetCost(a, today())
@@ -54,7 +55,7 @@ export default function AssetDetailPage({ navigation, route }: StackProps<'Asset
     if (await confirm('撤销？', msg)) attempt(() => assetActions.undo(a.id))
   }
   const remove = async () => {
-    const msg = a.fromTxn ? '买它的那笔支出会保留，只是不再算作家当。' : '删除后不能恢复。'
+    const msg = a.fromTxn ? '买它的那笔支出会保留，只是不再算进家底。' : '删除后不能恢复。'
     if ((await confirm(`删除「${a.name}」？`, msg, '删除', true)) && attempt(() => assetActions.remove(a.id))) {
       forgetPhoto(a.photo, a.photoFileId) // 照片一起删（手机上和服务器上）
       navigation.goBack()
@@ -67,7 +68,9 @@ export default function AssetDetailPage({ navigation, route }: StackProps<'Asset
 
   const byUse = a.costMode === 'use'
   const hasPhoto = photo.state.kind !== 'none'
+  const [viewing, setViewing] = useState(false)
   const photoOptions = [
+    ...(photo.uri ? [{ value: 'view', label: '看大图' }] : []),
     { value: 'camera', label: '拍照' },
     { value: 'library', label: '从相册选' },
     ...(hasPhoto ? [{ value: 'remove', label: '删除照片' }] : []),
@@ -80,7 +83,7 @@ export default function AssetDetailPage({ navigation, route }: StackProps<'Asset
         label={hasPhoto ? '更换照片' : '添加照片'}
         value={null}
         options={photoOptions}
-        onChange={(v) => (v === 'remove' ? removePhoto(a.id, a.photo) : void choosePhoto(a.id, a.photo, v as 'camera' | 'library'))}
+        onChange={(v) => (v === 'view' ? setViewing(true) : v === 'remove' ? removePhoto(a.id, a.photo) : void choosePhoto(a.id, a.photo, v as 'camera' | 'library'))}
         trigger={(open) => (
           <PressScale accessibilityRole="button" accessibilityLabel={hasPhoto ? '更换照片' : '添加照片'} onPress={open} scaleTo={0.98}>
             <AssetCover a={a} rounded="all" />
@@ -183,6 +186,7 @@ export default function AssetDetailPage({ navigation, route }: StackProps<'Asset
           <ListRow title="撤销，恢复成持有中" onPress={undo} />
         </Section>
       )}
+      <PhotoViewer uri={viewing ? photo.uri : null} onClose={() => setViewing(false)} />
     </Screen>
   )
 }

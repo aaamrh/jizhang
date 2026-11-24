@@ -26,6 +26,7 @@ export const users = pgTable('users', {
   wechatId: text('wechat_id').unique(), // unionid 优先，没有则 openid
   appleId: text('apple_id').unique(),
   vipUntil: ts('vip_until'),
+  noAdsUntil: ts('no_ads_until'), // 免广告会员到期时间；和大掌柜各算各的，大掌柜本身也免广告
   frozenAt: ts('frozen_at'),
   createdAt: ts('created_at').notNull().defaultNow(),
   lastLoginAt: ts('last_login_at'),
@@ -112,7 +113,8 @@ export const syncRecords = pgTable(
 // ───────── 会员与订单 ─────────
 
 export const products = pgTable('products', {
-  id: text('id').primaryKey(), // 'month' | 'year' | 'three_year' | 'year_auto'
+  id: text('id').primaryKey(), // 'month' | 'year' | 'three_year' | 'year_auto' | 'noads_month' | 'noads_year'
+  tier: text('tier').notNull().default('vip'), // 'vip' 大掌柜 | 'noads' 免广告
   name: text('name').notNull(),
   days: integer('days').notNull(),
   priceCents: integer('price_cents').notNull(), // 原价

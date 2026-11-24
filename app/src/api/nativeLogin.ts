@@ -26,7 +26,7 @@ export const wechatAvailable = () => !!WECHAT_APP_ID && !!wechat()
 export async function wechatAuthCode(): Promise<string> {
   const m = wechat()
   if (!m || !WECHAT_APP_ID) throw fail('当前环境不支持微信登录，请用手机号登录')
-  if (!m.isRegistered && !(await m.registerApp(WECHAT_APP_ID, WECHAT_LINK))) throw fail('微信初始化失败')
+  if (!m.isRegistered && !(await m.registerApp(WECHAT_APP_ID, WECHAT_LINK))) throw fail('没能打开微信，稍后再试')
   if (!(await m.isWXAppInstalled())) throw fail('手机上没有安装微信')
   const state = `zf${Date.now()}`
   return new Promise<string>((resolve, reject) => {
@@ -34,7 +34,7 @@ export async function wechatAuthCode(): Promise<string> {
     const sub = m.addListener('onAuthResult', (r) => {
       if (r.state !== state) return
       if (r.errorCode === 0 && r.code) done(null, r.code)
-      else done(fail(r.errorCode === -2 ? '已取消微信登录' : '微信授权失败，请重试'))
+      else done(fail(r.errorCode === -2 ? '已取消微信登录' : '微信没登上，再试一次'))
     })
     function done(err: Error | null, code?: string) {
       clearTimeout(timer)
@@ -72,7 +72,7 @@ export async function appleCredential(): Promise<{ identityToken: string; nickna
   if (!A) throw fail('当前设备不支持 Apple 登录')
   try {
     const c = await A.signInAsync({ requestedScopes: [A.AppleAuthenticationScope.FULL_NAME] })
-    if (!c.identityToken) throw fail('Apple 登录失败，请重试')
+    if (!c.identityToken) throw fail('Apple 没登上，再试一次')
     const name = [c.fullName?.familyName, c.fullName?.givenName].filter(Boolean).join('')
     return { identityToken: c.identityToken, nickname: name || undefined }
   } catch (e: any) {

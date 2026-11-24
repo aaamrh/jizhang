@@ -47,7 +47,7 @@ function check(v: GoalInput) {
 export function createGoal(db: DB, ledgerId: string, v: GoalInput, today: string, maxActive = Infinity): string {
   const name = check(v)
   const active = listGoals(db, ledgerId).filter((g) => g.status === 'active').length
-  if (active >= maxActive) throw new DomainError(`同时只能进行 ${maxActive} 个目标，开通${VIP_NAME}不限`)
+  if (active >= maxActive) throw new DomainError(`免费可以同时攒 ${maxActive} 个心愿，开通${VIP_NAME}不限`)
   const id = newId()
   db.transaction((tx) => {
     const walletId = createWallet(tx as DB, ledgerId, { name: `储钱罐·${name}`, kind: JAR_KIND, initialCents: 0 })
@@ -60,7 +60,7 @@ export function createGoal(db: DB, ledgerId: string, v: GoalInput, today: string
 export function updateGoal(db: DB, ledgerId: string, id: string, v: GoalInput) {
   const name = check(v)
   const g = getGoal(db, ledgerId, id)
-  if (!g) throw new DomainError('目标不存在')
+  if (!g) throw new DomainError('这个心愿已经不在了')
   if (g.status !== 'active') throw new DomainError('攒够了或收起来的目标不能再改')
   db.transaction((tx) => {
     tx.update(goals).set({ name, targetCents: v.targetCents, deadline: v.deadline, ...touched() }).where(eq(goals.id, id)).run()
@@ -93,7 +93,7 @@ export function checkGoals(db: DB, ledgerId: string, today: string): string[] {
 /** 圆梦：只有攒够了、还没圆梦的目标可以；写一句话、配一张照片都是可选的 */
 export function fulfillGoal(db: DB, ledgerId: string, id: string, v: { wish: string; photo: string | null }, today: string) {
   const g = getGoal(db, ledgerId, id)
-  if (!g) throw new DomainError('目标不存在')
+  if (!g) throw new DomainError('这个心愿已经不在了')
   if (g.status !== 'achieved') throw new DomainError('攒够了才能圆梦')
   if (g.fulfilledOn) throw new DomainError('这个心愿已经圆过了')
   db.update(goals)
@@ -109,6 +109,6 @@ export const goalByWallet = (db: DB, ledgerId: string, walletId: string | null) 
 /** 改期限（到期没攒够时一键延期） */
 export function postponeGoal(db: DB, ledgerId: string, id: string, deadline: string) {
   const g = getGoal(db, ledgerId, id)
-  if (!g || g.status !== 'active') throw new DomainError('只有进行中的目标可以改日子')
+  if (!g || g.status !== 'active') throw new DomainError('在攒的心愿才能改期限')
   db.update(goals).set({ deadline, ...touched() }).where(eq(goals.id, id)).run()
 }

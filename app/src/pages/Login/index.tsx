@@ -47,29 +47,7 @@ export default function LoginPage({ navigation }: StackProps<'Login'>) {
         </Txt>
       </View>
 
-      <View style={{ gap: space.sm }}>
-        {wechat ? (
-          <Button title="微信登录" variant="primary" disabled={busy} onPress={() => run(() => loginWith('wechat'))} />
-        ) : (
-          <Txt v="small" muted center>
-            当前环境不支持微信登录，请用手机号登录
-          </Txt>
-        )}
-        {apple ? <Button title="通过 Apple 登录" disabled={busy} onPress={() => run(() => loginWith('apple'))} /> : null}
-        {/* 本机号码一键登录：接入运营商 SDK 后在 api/nativeLogin 打开 */}
-        {onekeyAvailable() ? <Button title="本机号码一键登录" disabled={busy} onPress={() => {}} /> : null}
-      </View>
-
-      <Section title="手机号登录" plain>
-        <SmsForm
-          submitTitle="登录"
-          busy={busy}
-          beforeSend={checkAgree}
-          onSend={sendSms}
-          onSubmit={(phone, code) => run(() => loginWith('sms', { phone, code }))}
-        />
-      </Section>
-
+      {/* 同意放在登录按钮上面：先看到、先勾，不用点了登录再回头找 */}
       <Pressable
         accessibilityRole="checkbox"
         accessibilityState={{ checked: agreed }}
@@ -101,6 +79,30 @@ export default function LoginPage({ navigation }: StackProps<'Login'>) {
           </Txt>
         </Txt>
       </Pressable>
+
+      <View style={{ gap: space.sm }}>
+        {wechat ? (
+          <Button title="微信登录" variant="primary" disabled={busy} onPress={() => run(() => loginWith('wechat'))} />
+        ) : (
+          <Txt v="small" muted center>
+            这台手机暂时用不了微信登录，请用手机号登录
+          </Txt>
+        )}
+        {apple ? <Button title="通过 Apple 登录" disabled={busy} onPress={() => run(() => loginWith('apple'))} /> : null}
+        {/* 本机号码一键登录：接入运营商 SDK 后在 api/nativeLogin 打开 */}
+        {onekeyAvailable() ? <Button title="本机号码一键登录" disabled={busy} onPress={() => {}} /> : null}
+      </View>
+
+      <Section title="手机号登录" plain>
+        <SmsForm
+          submitTitle="登录"
+          busy={busy}
+          beforeSend={checkAgree}
+          onSend={sendSms}
+          onSubmit={(phone, code) => run(() => loginWith('sms', { phone, code }))}
+        />
+      </Section>
+
     </Screen>
   )
 }

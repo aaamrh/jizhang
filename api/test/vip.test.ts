@@ -33,8 +33,9 @@ describe('价格', () => {
 
   it('接口：默认方案；连续包年只在 iOS 显示', async () => {
     const android = (await t.call('GET', '/api/vip/products?platform=android')).body
-    expect(android.map((x: any) => x.id)).toEqual(['month', 'year', 'three_year'])
-    expect(android.find((x: any) => x.id === 'year')).toMatchObject({ priceCents: 3800, originalPriceCents: 4500 })
+    expect(android.map((x: any) => x.id)).toEqual(['month', 'year', 'three_year', 'noads_month', 'noads_year'])
+    expect(android.filter((x: any) => x.tier === 'noads').map((x: any) => x.id)).toEqual(['noads_month', 'noads_year'])
+    expect(android.find((x: any) => x.id === 'year')).toMatchObject({ priceCents: 4500, originalPriceCents: 4500 })
     const ios = (await t.call('GET', '/api/vip/products?platform=ios')).body
     expect(ios.map((x: any) => x.id)).toContain('year_auto')
     const fresh = await t.newUser()
@@ -44,6 +45,17 @@ describe('价格', () => {
 })
 
 describe('订单', () => {
+  it('免广告单独算到期日：买了不变成大掌柜；退款扣回免广告的天数', async () => {
+    const u = await t.newUser()
+    const o = (await t.call('POST', '/api/orders', { productId: 'noads_month', channel: 'mock' }, u.token)).body
+    await t.call('POST', `/api/orders/${o.orderId}/mock-pay`, undefined, u.token)
+    const me = (await t.call('GET', '/api/me', undefined, u.token)).body
+    expect(me).toMatchObject({ isVip: false, vipUntil: null, adFree: true })
+    expect(Math.round((Date.parse(me.noAdsUntil) - Date.now()) / DAY)).toBe(30)
+    await t.call('POST', `/admin/api/orders/${o.orderId}/refund`, { note: '测试' }, admin)
+    expect((await t.call('GET', '/api/me', undefined, u.token)).body.adFree).toBe(false)
+  })
+
   it('模拟支付 → 东家 +365 天；重复支付只生效一次；付过费后不再是新人价', async () => {
     const u = await t.newUser()
     const o = (await t.call('POST', '/api/orders', { productId: 'year', channel: 'mock' }, u.token)).body
@@ -60,7 +72,7 @@ describe('订单', () => {
     await t.call('POST', `/api/orders/${o2.orderId}/mock-pay`, undefined, u.token)
     const me3 = (await t.call('GET', '/api/me', undefined, u.token)).body
     expect(Math.round((Date.parse(me3.vipUntil) - Date.parse(me1.vipUntil)) / DAY)).toBe(30) // 累加
-    expect((await t.call('GET', '/api/vip/products?platform=android', undefined, u.token)).body.find((x: any) => x.id === 'year').priceCents).toBe(3800)
+    expect((await t.call('GET', '/api/vip/products?platform=android', undefined, u.token)).body.find((x: any) => x.id === 'year').priceCents).toBe(4500) // 付过费，不再是新人价 ¥28
   })
 
   it('真实渠道未开通 → 501；别人的订单 404；下架的方案 404', async () => {
@@ -88,6 +100,13 @@ describe('订单', () => {
 
     const list = (await t.call('GET', '/admin/api/orders?status=refunded', undefined, admin)).body
     expect(list.items.map((x: any) => x.id)).toContain(o.orderId)
+  })
+
+  it('默认没有活动价；后台设活动价必须有结束时间、比原价低', async () => {
+    const ps = (await t.call('GET', '/api/vip/products?platform=android')).body
+    for (const p of ps) expect(p.priceCents).toBe(p.originalPriceCents)
+    expect((await t.call('PATCH', '/admin/api/products/year', { promoPriceCents: 3800 }, admin)).status).toBe(400)
+    expect((await t.call('PATCH', '/admin/api/products/year', { promoPriceCents: 5000, promoEnd: new Date(Date.now() + DAY).toISOString() }, admin)).status).toBe(400)
   })
 
   it('后台改活动价；概览里有收入和东家人数', async () => {

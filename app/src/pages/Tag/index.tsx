@@ -111,7 +111,7 @@ export default function TagPage({ navigation, route }: StackProps<'Tag'>) {
           <Txt v="caption" muted>
             带这个标签的账都会跟着改。改成已有的标签名，就合并成一个。
           </Txt>
-          <Button title="改好了" variant="primary" onPress={rename} disabled={!normalizeTag(draft)} />
+          <Button title="保存" variant="primary" onPress={rename} disabled={!normalizeTag(draft)} />
         </View>
       </Sheet>
     </Screen>

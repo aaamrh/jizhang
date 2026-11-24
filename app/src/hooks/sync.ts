@@ -43,7 +43,7 @@ export function syncNow(): Promise<void> {
       useAuth.getState().setSyncStatus({ syncing: false, lastSyncAt: Date.now(), syncError: null })
       void uploadPendingPhotos() // 账本到了云端之后，补传本机照片
     } catch (e: any) {
-      useAuth.getState().setSyncStatus({ syncing: false, syncError: e?.message ?? '同步失败' })
+      useAuth.getState().setSyncStatus({ syncing: false, syncError: e?.message ?? '网络不太好，稍后再试' })
     } finally {
       running = null
     }

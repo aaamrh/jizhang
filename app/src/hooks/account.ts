@@ -25,7 +25,7 @@ export async function attemptApi<T>(fn: () => Promise<T>): Promise<T | undefined
   try {
     return await fn()
   } catch (e) {
-    showAlert('提示', e instanceof ApiError ? e.message : '操作没有成功，请稍后再试')
+    showAlert('提示', e instanceof ApiError ? e.message : '稍等一下再试试')
     if (!(e instanceof ApiError)) console.error(e)
     return undefined
   }
@@ -40,7 +40,7 @@ const ask = (title: string, message: string, buttons: { text: string; value: str
 export async function askSyncConsent() {
   const v = await ask(
     '开启云同步？',
-    '开启后，你的账目（每笔账和上面的照片、标签，钱袋、分类、家当、预算、常记、定时记账、心愿）会加密传输并保存在账房国内的服务器上，用于换手机恢复和家庭账本共享。后台看不到账目内容，注销账号就删除。\n不开启也能正常记账，账目只留在这台手机上，以后可以在「掌柜 → 账号与同步」里打开。',
+    '开启后，你的账目（每笔账和上面的照片、标签，钱袋、分类、家底、预算、常记、定时记账、心愿）会加密传输并保存在账房国内的服务器上，用于换手机恢复和家庭账本共享。后台看不到账目内容，注销账号就删除。\n不开启也能正常记账，账目只留在这台手机上，以后可以在「掌柜 → 账号与同步」里打开。',
     [
       { text: '暂不开启', value: 'no', style: 'cancel' },
       { text: '同意并开启', value: 'yes' },

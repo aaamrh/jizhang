@@ -24,6 +24,7 @@ export default function WalletsPage({ navigation }: StackProps<'Wallets'>) {
   const debts = active.filter((w) => w.liability)
   const total = active.reduce((n, w) => n + w.balanceCents, 0) + jars.reduce((n, w) => n + w.balanceCents, 0)
 
+  const sum = (ws: WalletWithBalance[]) => ws.reduce((n, w) => n + w.balanceCents, 0)
   const list = (ws: WalletWithBalance[]) =>
     ws.map((w) => (
       <ListRow
@@ -47,16 +48,16 @@ export default function WalletsPage({ navigation }: StackProps<'Wallets'>) {
       <Section>
         <Stat label="净资产（资产 − 欠款）" value={formatYuan(total)} v="amount" align="left" color={amountColor(total)} />
       </Section>
-      <Section list title="资产">
-        {assets.length ? list(assets) : <ListRow title="暂无" chevron={false} />}
+      <Section list title={`资产 ${formatYuan(sum(assets))}`}>
+        {assets.length ? list(assets) : <ListRow title="还没有" chevron={false} />}
       </Section>
       {debts.length ? (
-        <Section list title="负债">
+        <Section list title={`欠款 ${formatYuan(Math.abs(sum(debts)))}`}>
           {list(debts)}
         </Section>
       ) : null}
       {jars.length ? (
-        <Section list title="储钱罐（攒钱目标）">
+        <Section list title={`储钱罐（心愿） ${formatYuan(sum(jars))}`}>
           {list(jars)}
         </Section>
       ) : null}

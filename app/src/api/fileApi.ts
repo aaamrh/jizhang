@@ -13,7 +13,7 @@ export async function uploadPhoto(ledgerId: string, localUri: string): Promise<s
   try {
     const res = await fetch(apiUrl('/api/files'), { method: 'POST', headers: authHeaders(), body: form, signal: ctrl.signal })
     const data = await res.json().catch(() => ({}))
-    if (!res.ok) throw new ApiError(res.status, data.error ?? 'http_error', data.message ?? '照片上传失败')
+    if (!res.ok) throw new ApiError(res.status, data.error ?? 'http_error', data.message ?? '照片没传上，稍后再试')
     return data.id as string
   } catch (e) {
     if (e instanceof ApiError) throw e

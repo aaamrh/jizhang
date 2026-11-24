@@ -14,6 +14,7 @@ interface SettingsState {
   lastExportAt: number | null
   /** 首页“开启云同步”提醒上次被关掉的时间（30 天内不再提） */
   syncNudgeAt: number | null
+  notifyNudgeAt: number | null
   reminderEnabled: boolean
   reminderTime: string // 'HH:MM'
   reminderAsked: boolean
@@ -32,15 +33,16 @@ interface SettingsState {
   familyView: string
   // 只在内存里
   month: string
-  excludeAssets: boolean
 
   hydrate: (personalLedgerId: string) => void
   setMonth: (m: string) => void
-  setExcludeAssets: (v: boolean) => void
   setLedger: (id: string) => void
   agreePrivacy: () => void
   setFamilyView: (ledgerId: string) => void
-  setReminder: (enabled: boolean, time?: string) => Promise<boolean>
+  /** 开提醒要先有通知权限；没给权限返回 false。keepWish：没给权限也记下“想要提醒”（首页会提示去开通知） */
+  setReminder: (enabled: boolean, time?: string, keepWish?: boolean) => Promise<boolean>
+  /** 三种提醒共用的时间 */
+  setReminderTime: (time: string) => void
   markReminderAsked: () => void
   setWeekly: (enabled: boolean) => Promise<boolean>
   setReviewReminder: (enabled: boolean) => Promise<boolean>
@@ -49,6 +51,7 @@ interface SettingsState {
   setElderMode: (on: boolean) => void
   markExported: () => void
   snoozeSyncNudge: () => void
+  snoozeNotifyNudge: () => void
   dismissVersion: (v: string) => void
 }
 
@@ -67,6 +70,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
   firstLaunchAt: Date.now(),
   lastExportAt: null,
   syncNudgeAt: null,
+  notifyNudgeAt: null,
   reminderEnabled: false,
   reminderTime: '21:00',
   reminderAsked: false,
@@ -78,7 +82,6 @@ export const useSettings = create<SettingsState>((set, get) => ({
   currentLedgerId: '',
   familyView: '',
   month: monthOf(today()),
-  excludeAssets: false,
 
   hydrate: (personalLedgerId) => {
     const s = getSettings(db)
@@ -92,6 +95,7 @@ export const useSettings = create<SettingsState>((set, get) => ({
       firstLaunchAt,
       lastExportAt: s.lastExportAt ? Number(s.lastExportAt) : null,
       syncNudgeAt: s.syncNudgeAt ? Number(s.syncNudgeAt) : null,
+      notifyNudgeAt: s.notifyNudgeAt ? Number(s.notifyNudgeAt) : null,
       reminderEnabled: s.reminderEnabled === '1',
       reminderTime: s.reminderTime ?? '21:00',
       // 老版本已经开过提醒的，不再问
@@ -107,7 +111,6 @@ export const useSettings = create<SettingsState>((set, get) => ({
   },
 
   setMonth: (month) => set({ month }),
-  setExcludeAssets: (excludeAssets) => set({ excludeAssets }),
 
   agreePrivacy: () => {
     setSetting(db, 'privacyAgreed', PRIVACY_VERSION)
@@ -125,13 +128,19 @@ export const useSettings = create<SettingsState>((set, get) => ({
   },
 
   /** 开关提醒或改时间；没有通知权限时返回 false */
-  setReminder: async (enabled, time = get().reminderTime) => {
-    if (enabled && !(await askPermission())) return false
+  setReminder: async (enabled, time = get().reminderTime, keepWish = false) => {
+    const granted = !enabled || (await askPermission())
+    if (!granted && !keepWish) return false
     setSetting(db, 'reminderEnabled', enabled ? '1' : '0')
     setSetting(db, 'reminderTime', time)
     set({ reminderEnabled: enabled, reminderTime: time })
     get().markReminderAsked()
-    return true
+    return granted
+  },
+
+  setReminderTime: (time) => {
+    setSetting(db, 'reminderTime', time)
+    set({ reminderTime: time })
   },
 
   markReminderAsked: () => {
@@ -167,6 +176,12 @@ export const useSettings = create<SettingsState>((set, get) => ({
     const t = Date.now()
     setSetting(db, 'lastExportAt', String(t))
     set({ lastExportAt: t })
+  },
+
+  snoozeNotifyNudge: () => {
+    const t = Date.now()
+    setSetting(db, 'notifyNudgeAt', String(t))
+    set({ notifyNudgeAt: t })
   },
 
   snoozeSyncNudge: () => {

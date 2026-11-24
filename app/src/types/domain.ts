@@ -34,11 +34,13 @@ export const WALLET_KIND_GLYPH: Record<WalletKind, string> = {
   jar: 'treasure-bowl',
 }
 
-export const TIER_LABEL: Record<Tier, string> = { need: '必需', flex: '弹性', want: '享受' }
+// 全 App 只用一套说法：必要 / 非必要（用户定的，2026-11-24）。分类的档位就是这一类账默认算必要还是非必要，
+// 拿不准的叫“看情况”，等细算；细算过的以用户标的为准。存的值仍是 need / flex / want
+export const TIER_LABEL: Record<Tier, string> = { need: '必要', flex: '看情况', want: '非必要' }
 export const TIER_HINT: Record<Tier, string> = {
-  need: '不花不行的：住、吃饭、看病、通勤',
-  flex: '要花，但花多花少自己能控制',
-  want: '图个开心，不买也不影响生活',
+  need: '不花不行的：住、看病、通勤，默认算必要',
+  flex: '吃饭、购物这类，必不必要看情况，等你细算',
+  want: '图个开心，不买也不影响生活，默认算非必要',
 }
 
 export const WALLET_KIND_LABEL: Record<WalletKind, string> = {
@@ -189,6 +191,10 @@ export interface PeriodSummary {
   /** 支出按必要性：复盘过的按标记，没复盘的按分类档位推定 */
   necessity: Record<Necessity, number>
   categories: CategoryAmount[] // 按金额从大到小，只含 > 0
+  /** 收入按分类，从大到小（盘账的“收入来源”） */
+  incomeCategories: CategoryAmount[]
+  /** 这段时间买家当花的钱（不管算不算进支出都给出来；盘账写“另买家当”） */
+  assetCents: number
   reviewed: number // 复盘过的笔数（弹性和享受里）
 }
 

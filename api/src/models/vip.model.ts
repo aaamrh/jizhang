@@ -5,12 +5,15 @@ import { cnToday } from './sql.js'
 
 export type ProductPatch = Partial<Omit<Product, 'id'>>
 
-/** 第一次启动时写入的默认付费方案，之后在后台改 */
+/** 第一次启动时写入的默认付费方案，之后在后台改。默认只有原价：活动价（双 11 这类）在后台临时设，必须带结束时间 */
 const DEFAULT_PRODUCTS: (typeof products.$inferInsert)[] = [
   { id: 'month', name: '月卡', days: 30, priceCents: 800, sort: 1 },
-  { id: 'year', name: '年卡', days: 365, priceCents: 4500, promoPriceCents: 3800, badge: '限时', newUserPriceCents: 2800, sort: 2 },
-  { id: 'three_year', name: '3 年卡', days: 1095, priceCents: 11900, promoPriceCents: 9900, badge: '最划算', sort: 3 },
+  { id: 'year', name: '年卡', days: 365, priceCents: 4500, newUserPriceCents: 2800, sort: 2 },
+  { id: 'three_year', name: '3 年卡', days: 1095, priceCents: 11900, sort: 3 },
   { id: 'year_auto', name: '连续包年', days: 365, priceCents: 3800, newUserPriceCents: 2800, platform: 'ios', sort: 0 },
+  // 免广告会员（青花卡）：只免广告，比大掌柜便宜；价格是占位，后台改
+  { id: 'noads_month', tier: 'noads', name: '月卡', days: 30, priceCents: 300, sort: 11 },
+  { id: 'noads_year', tier: 'noads', name: '年卡', days: 365, priceCents: 1800, sort: 12 },
 ]
 
 export const vipModel = (db: DB) => ({

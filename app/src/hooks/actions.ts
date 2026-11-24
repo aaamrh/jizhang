@@ -43,6 +43,7 @@ export const txnActions = {
   restore: (id: string) => txnRepo.restoreTxn(db, id),
   deleteBlocker: (id: string) => txnRepo.deleteBlocker(db, id),
   review: (id: string, r: Review | null) => txnRepo.setReview(db, id, r),
+  pendingMonth: (start: string, end: string) => txnRepo.latestPendingMonth(db, ledger(), start, end),
   reviewList: (month: string) => txnRepo.reviewCandidates(db, ledger(), month),
 }
 
@@ -143,6 +144,9 @@ export const templateActions = {
 }
 
 export const walletActions = {
+  /** 上次记支出 / 收入用的钱袋（新记一笔默认用它，不然常用微信的人每笔都要改） */
+  last: (type: 'expense' | 'income') => getSetting(db, type === 'income' ? 'lastWalletIncome' : 'lastWalletExpense') ?? null,
+  remember: (type: 'expense' | 'income', id: string) => setSetting(db, type === 'income' ? 'lastWalletIncome' : 'lastWalletExpense', id),
   create: (v: { name: string; kind: WalletKind; initialCents: number }) => walletRepo.createWallet(db, ledger(), v),
   update: (id: string, v: { name: string; kind: WalletKind }) => walletRepo.updateWallet(db, id, v),
   archive: (id: string, archived: boolean) => walletRepo.setWalletArchived(db, id, archived),
@@ -160,6 +164,7 @@ export const categoryActions = {
 }
 
 export const assetActions = {
+  purchaseTxn: (id: string) => assetRepo.purchaseTxnId(db, id),
   create: (v: { name: string; costCents: number; acquiredOn: string; note: string }) => assetRepo.createAsset(db, ledger(), v),
   update: (id: string, v: { name: string; note: string; costCents: number; acquiredOn: string }) => assetRepo.updateAsset(db, id, v),
   addUse: (id: string) => assetRepo.addUse(db, id),
@@ -236,7 +241,7 @@ export async function deleteTxnFlow(t: { id: string; assetId: string | null }): 
     showAlert('不能删除', blocker)
     return false
   }
-  if (!(await confirm('删除这笔账？', t.assetId ? '关联的家当会一起删除。' : '删除后不能恢复。', '删除', true))) return false
+  if (!(await confirm('删除这笔账？', t.assetId ? '家底里对应的东西会一起删除。' : '删除后不能恢复。', '删除', true))) return false
   const cur = txnRepo.getTxn(db, t.id)
   if (!attempt(() => txnActions.remove(t.id))) return false
   if (cur) forgetPhoto(cur.photo, cur.photoFileId) // 小票照片一起删

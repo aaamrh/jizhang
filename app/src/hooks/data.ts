@@ -121,7 +121,7 @@ export function useReviewed(month: string) {
 /** 一段时间的支出明细（分类 / 必要性 / 整月），见 db/txnRepo listEntries */
 export function useEntries(q: EntriesQuery | null) {
   const id = useLedgerId()
-  return useLive(() => (q ? listEntries(db, id, q) : []), [id, q?.start, q?.end, q?.categoryId, q?.necessity, q?.excludeAssets])
+  return useLive(() => (q ? listEntries(db, id, q) : []), [id, q?.start, q?.end, q?.categoryId, q?.necessity, q?.excludeAssets, q?.income])
 }
 
 export function useSearch(q: string) {
@@ -147,10 +147,10 @@ export function useStreak() {
   }, [])
 }
 
-/** 盘账“周”视图：最大的一笔、记了几天；不是周视图时传 null，不查 */
-export function useWeekReport(start: string | null) {
+/** 盘账：这段时间最大的一笔、记了几天（[start, end)）；家庭账本、年视图传 null，不查 */
+export function useWeekReport(start: string | null, end?: string) {
   const id = useLedgerId()
-  return useLive(() => (start ? weekReport(db, id, start) : null), [id, start])
+  return useLive(() => (start ? weekReport(db, id, start, end) : null), [id, start, end])
 }
 
 export function useYearReport(year: number, filter: Necessity | 'all' = 'all') {

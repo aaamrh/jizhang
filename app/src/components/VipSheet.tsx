@@ -13,6 +13,7 @@ import { BookCover } from './BookCover'
 import { Button } from './Button'
 import { MemberAvatar } from './MemberAvatar'
 import { Plaque } from './Plaque'
+import { defaultPlan, PlanCards } from './PlanCards'
 import { Sheet } from './Sheet'
 import { Txt } from './Txt'
 
@@ -40,10 +41,9 @@ export function VipSheet() {
     requestAnimationFrame(() => pager.current?.scrollTo({ x: i * pageW, animated: false }))
     loadProducts()
       .then((ps) => {
-        const shown = ps.slice(0, 3)
+        const shown = ps.filter((p) => (p.tier ?? 'vip') === 'vip').slice(0, 3) // 抽屉只卖大掌柜
         setProducts(shown)
-        // 默认选年卡（最常买），没有就选第一个
-        setPick((cur) => (cur && shown.some((p) => p.id === cur) ? cur : (shown.find((p) => p.days >= 365 && p.days < 730) ?? shown[0])?.id ?? null))
+        setPick((cur) => (cur && shown.some((p) => p.id === cur) ? cur : defaultPlan(shown)))
       })
       .catch(() => setProducts([]))
   }, [perk, pageW])
@@ -113,42 +113,8 @@ export function VipSheet() {
 
         {/* 套餐：默认年卡；后台真的设了活动价才划掉原价 */}
         {products?.length ? (
-          <View style={{ flexDirection: 'row', gap: space.xs, paddingHorizontal: GUTTER }}>
-            {products.map((p) => {
-              const on = p.id === pick
-              return (
-                <Pressable
-                  key={p.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected: on }}
-                  accessibilityLabel={`${p.name} ${formatYuan(p.priceCents)}`}
-                  onPress={() => setPick(p.id)}
-                  style={{
-                    flex: 1,
-                    alignItems: 'center',
-                    gap: space.xxs,
-                    paddingVertical: space.sm,
-                    borderRadius: radius.md,
-                    borderWidth: on ? hairline * 4 : hairline * 2,
-                    borderColor: on ? vip.gold : colors.hair,
-                    backgroundColor: on ? tint(vip.gold, 0.1) : colors.surface,
-                  }}
-                >
-                  {p.badge ? (
-                    <Txt v="caption" color={vip.purple}>
-                      {p.badge}
-                    </Txt>
-                  ) : null}
-                  <Txt v="small">{p.name}</Txt>
-                  <Txt v="title" color={on ? vip.purple : colors.ink}>
-                    {formatYuan(p.priceCents)}
-                  </Txt>
-                  <Txt v="caption" faint style={p.originalPriceCents > p.priceCents ? { textDecorationLine: 'line-through' } : undefined}>
-                    {p.originalPriceCents > p.priceCents ? formatYuan(p.originalPriceCents) : p.days >= 365 ? `约 ${formatYuan(Math.round(p.priceCents / (p.days / 30)))}/月` : `${p.days} 天`}
-                  </Txt>
-                </Pressable>
-              )
-            })}
+          <View style={{ paddingHorizontal: GUTTER }}>
+            <PlanCards products={products} pick={pick} onPick={setPick} />
           </View>
         ) : products ? (
           <Txt v="small" muted center>

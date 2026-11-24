@@ -63,7 +63,7 @@ export default function CategoriesPage({ navigation }: StackProps<'Categories'>)
         </View>
       </Section>
       <Txt v="caption" faint>
-        必要程度（必需 / 弹性 / 享受）只在统计里用到，记账时不显示。
+        必要程度（必要 / 看情况 / 非必要）：这一类的账默认算必要还是非必要，看情况的等你细算。只在盘账里用到，记账时不显示。
       </Txt>
     </Screen>
   )

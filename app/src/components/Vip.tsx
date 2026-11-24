@@ -2,7 +2,7 @@ import { useEffect, useMemo, type ReactNode } from 'react'
 import { View, type ViewStyle } from 'react-native'
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withSpring, withTiming } from 'react-native-reanimated'
 import Svg, { Circle, Defs, LinearGradient, Path, Rect, Stop } from 'react-native-svg'
-import { hairline, radius, size, space, vip } from '../theme'
+import { hairline, qinghua, radius, size, space, vip } from '../theme'
 import { VIP_NAME } from '../utils/copy'
 import { SPRING } from './motion'
 import { Txt } from './Txt'
@@ -125,10 +125,10 @@ export function GoldRing({ px, children }: { px: number; children: ReactNode }) 
 }
 
 /** 会员卡（像黑金卡）：绛紫雷纹地，鎏金字，金印；active=false 时是“尚未开通”的样子 */
-export function VipCard({ width, until, active }: { width: number; until: string | null; active: boolean }) {
+export function VipCard({ width, until, active, style }: { width: number; until: string | null; active: boolean; style?: ViewStyle }) {
   const height = width / size.vipCardRatio
   return (
-    <View style={{ width, height, borderRadius: radius.md * 1.5, overflow: 'hidden', opacity: active ? 1 : 0.72 }}>
+    <View style={[{ width, height, borderRadius: radius.md * 1.5, overflow: 'hidden', opacity: active ? 1 : 0.72 }, style]}>
       <Svg width={width} height={height} style={{ position: 'absolute' }}>
         <Defs>
           <LinearGradient id="vipCard" x1="0" y1="0" x2="1" y2="1">
@@ -154,6 +154,65 @@ export function VipCard({ width, until, active }: { width: number; until: string
           <GoldSeal />
         </View>
         <Txt v="small" color={vip.goldLight} style={{ letterSpacing: 1 }}>
+          {active && until ? `至 ${until.slice(0, 4)}年${Number(until.slice(5, 7))}月${Number(until.slice(8, 10))}日` : '尚未开通'}
+        </Txt>
+      </View>
+    </View>
+  )
+}
+
+/** 免广告会员卡（青花卡）：白瓷底、钴蓝双线框，底下一道钴蓝宽边上留白的缠枝莲，右上一方钴蓝“青”字印；active=false 时淡一点 */
+export function NoAdsCard({ width, until, active, style }: { width: number; until: string | null; active: boolean; style?: ViewStyle }) {
+  const height = width / size.vipCardRatio
+  const inset = 12
+  const band = Math.round(height * 0.16) // 底边钴蓝宽边的高度
+  const bandY = height - inset - band
+  // 缠枝：宽边正中一条起伏的蔓，每个弯上一朵小莲（圆）；只画在宽边以内
+  const vine = useMemo(() => {
+    const step = 32
+    const y = bandY + band / 2
+    const n = Math.floor((width - inset * 2 - 16) / step)
+    const x0 = (width - n * step) / 2
+    let d = `M ${x0} ${y}`
+    for (let i = 0; i < n; i++) d += ` q ${step / 4} ${i % 2 ? 7 : -7} ${step / 2} 0 q ${step / 4} ${i % 2 ? -7 : 7} ${step / 2} 0`
+    const buds = Array.from({ length: n }, (_, i) => ({ cx: x0 + step * i + step / 4, cy: y + (i % 2 ? 5 : -5) }))
+    return { d, buds }
+  }, [width, band, bandY])
+  return (
+    <View style={[{ width, height, borderRadius: radius.md * 1.5, overflow: 'hidden', opacity: active ? 1 : 0.85 }, style]}>
+      <Svg width={width} height={height} style={{ position: 'absolute' }}>
+        <Defs>
+          <LinearGradient id="noAdsCard" x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={qinghua.porcelain} />
+            <Stop offset="1" stopColor={qinghua.porcelainDeep} />
+          </LinearGradient>
+        </Defs>
+        <Rect x="0" y="0" width={width} height={height} fill="url(#noAdsCard)" />
+        <Rect x={inset} y={bandY} width={width - inset * 2} height={band} fill={qinghua.blue} />
+        <Path d={vine.d} fill="none" stroke={qinghua.porcelain} strokeOpacity={0.9} strokeWidth={1.4} />
+        {vine.buds.map((b, i) => (
+          <Circle key={i} cx={b.cx} cy={b.cy} r={2.6} fill={qinghua.porcelain} fillOpacity={0.9} />
+        ))}
+        <Rect x={8} y={8} width={width - 16} height={height - 16} rx={radius.md} fill="none" stroke={qinghua.blue} strokeWidth={1.5} />
+        <Rect x={inset} y={inset} width={width - inset * 2} height={height - inset * 2} rx={radius.md - 2} fill="none" stroke={qinghua.blue} strokeOpacity={0.5} strokeWidth={0.8} />
+      </Svg>
+      <View style={{ flex: 1, paddingHorizontal: space.xl, paddingTop: space.xl, paddingBottom: inset + band + space.sm, justifyContent: 'space-between' }}>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+          <View style={{ gap: space.xxs }}>
+            <Txt v="caption" color={qinghua.blue} style={{ letterSpacing: 4, opacity: 0.8 }}>
+              账 房
+            </Txt>
+            <Txt v="display" color={qinghua.blueDeep} style={{ letterSpacing: 6 }}>
+              免广告
+            </Txt>
+          </View>
+          <View style={{ width: 44, height: 44, borderRadius: radius.sm / 2, borderWidth: 2, borderColor: qinghua.blue, alignItems: 'center', justifyContent: 'center', transform: [{ rotate: '-6deg' }] }}>
+            <Txt v="h2" serif allowFontScaling={false} color={qinghua.blue} style={{ fontSize: 44 * 0.56, lineHeight: 44 * 0.78 }}>
+              青
+            </Txt>
+          </View>
+        </View>
+        <Txt v="small" color={qinghua.blueDeep} style={{ letterSpacing: 1 }}>
           {active && until ? `至 ${until.slice(0, 4)}年${Number(until.slice(5, 7))}月${Number(until.slice(8, 10))}日` : '尚未开通'}
         </Txt>
       </View>
@@ -205,7 +264,7 @@ export function VipUnlock({ width, onDone }: { width: number; onDone: () => void
         <Sheen width={cardW} height={cardW / size.vipCardRatio} delay={500} once />
       </Animated.View>
       <Txt v="title" serif color={vip.goldLight} center>
-        恭喜，您已是{VIP_NAME}
+        恭喜，你已是{VIP_NAME}
       </Txt>
     </View>
   )

@@ -9,11 +9,25 @@ import { Txt } from '../../components/Txt'
 import { useRecurrings } from '../../hooks/data'
 import { expenseColor, incomeColor } from '../../theme'
 import type { StackProps } from '../../types/navigation'
-import { dayLabel } from '../../utils/dates'
-import { formatPlain } from '../../utils/money'
-import { freqLabel } from '../../utils/recurring'
+import { addDays, dayLabel, monthRange, today } from '../../utils/dates'
+import { formatPlain, formatYuan } from '../../utils/money'
+import { freqLabel, occurrences, type Freq } from '../../utils/recurring'
 
 /** 周期记账：房租、工资、会员续费这类固定的账，到日子自动记上 */
+/** 这个月（1 号到月底）定时记账一共会记多少：支出、收入分开；暂停的不算 */
+function monthTitle(list: { type: 'expense' | 'income'; amountCents: number; paused: boolean; freq: Freq; startDate: string; endDate: string | null; day: number | null; month: number | null }[]) {
+  const { start, end } = monthRange(today().slice(0, 7))
+  let out = 0
+  let inc = 0
+  for (const r of list) {
+    if (r.paused) continue
+    const n = occurrences(r, start, addDays(end, -1)).length * r.amountCents
+    if (r.type === 'income') inc += n
+    else out += n
+  }
+  return ['这个月', out ? `支出 ${formatYuan(out)}` : '', inc ? `收入 ${formatYuan(inc)}` : ''].filter(Boolean).join(' · ')
+}
+
 export default function RecurringsPage({ navigation }: StackProps<'Recurrings'>) {
   const list = useRecurrings()
   return (
@@ -24,7 +38,7 @@ export default function RecurringsPage({ navigation }: StackProps<'Recurrings'>)
       {list.length === 0 ? (
         <EmptyState glyph="cycle" text="还没有定时记账" />
       ) : (
-        <Section list>
+        <Section list title={monthTitle(list)}>
           {list.map((r) => (
             <ListRow
               key={r.id}

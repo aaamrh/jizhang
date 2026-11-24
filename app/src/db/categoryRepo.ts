@@ -36,7 +36,7 @@ export function getCategory(db: DB, id: string) {
 
 export function saleCategory(db: DB, ledgerId: string) {
   const r = db.select().from(c).where(and(inLedger(c, ledgerId), eq(c.key, SALE_KEY))).get()
-  if (!r) throw new DomainError('缺少“变卖”分类，请重启 App')
+  if (!r) throw new DomainError('没找到「变卖」分类，重新打开账房试试')
   return toCategory(r)
 }
 
@@ -82,7 +82,7 @@ export function updateCategory(db: DB, id: string, v: CategoryInput) {
 
 export function setCategoryHidden(db: DB, id: string, hidden: boolean) {
   const cur = getCategory(db, id)
-  if (hidden && cur && isSystemCategory(cur)) throw new DomainError('这是系统分类，不能隐藏')
+  if (hidden && cur && isSystemCategory(cur)) throw new DomainError('这是账房自带的分类，不能隐藏')
   db.update(c).set({ hidden, ...touched() }).where(eq(c.id, id)).run()
 }
 
@@ -99,7 +99,7 @@ export function mergeCategory(db: DB, fromId: string, intoId: string) {
   const into = getCategory(db, intoId)
   if (!from || !into || fromId === intoId) throw new DomainError('请选择另一个分类')
   if (isSystemCategory(from)) throw new DomainError('这是系统分类，不能合并')
-  if (from.type !== into.type) throw new DomainError('支出分类只能合并到支出分类，收入同理')
+  if (from.type !== into.type) throw new DomainError('支出只能并到支出，收入只能并到收入')
   if (from.ledgerId !== into.ledgerId) throw new DomainError('只能合并同一账本里的分类')
   db.transaction((tx) => {
     tx.update(t).set({ categoryId: intoId, ...touched() }).where(eq(t.categoryId, fromId)).run()

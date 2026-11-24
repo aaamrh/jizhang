@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { RefreshControl, View } from 'react-native'
 import { KeyboardAvoidingView, KeyboardAwareScrollView, KeyboardStickyView } from 'react-native-keyboard-controller'
-import { SafeAreaView, type Edge } from 'react-native-safe-area-context'
+import { useSafeAreaInsets, type Edge } from 'react-native-safe-area-context'
 import { colors, GUTTER, hairline, space } from '../theme'
 
 interface Props {
@@ -25,6 +25,15 @@ interface Props {
  * 这里用 keyboard-controller 统一处理——滚动页自动把聚焦的输入框滚到键盘上方，底部操作栏贴着键盘上沿。
  */
 export function Screen({ children, scroll = true, edges = ['bottom'], footer, scrollEnabled = true, refreshing, onRefresh, header }: Props) {
+  // 安全区用 App 启动时就量好的 insets，不用原生 SafeAreaView：后者要等视图挂到窗口上才量，
+  // 预先画好的 tab 第一次切过去会先没有顶部留白、下一帧再往下跳（冷启动第一次点盘账“闪一下”，录屏逐帧看到的）
+  const insets = useSafeAreaInsets()
+  const safe = {
+    paddingTop: edges.includes('top') ? insets.top : 0,
+    paddingBottom: edges.includes('bottom') ? insets.bottom : 0,
+    paddingLeft: edges.includes('left') ? insets.left : 0,
+    paddingRight: edges.includes('right') ? insets.right : 0,
+  }
   const content = { paddingHorizontal: GUTTER, paddingTop: header ? space.sm : space.md, paddingBottom: space.xxl, gap: space.xl }
   const headerBar = header ? <View style={{ paddingHorizontal: GUTTER, paddingTop: space.xs, paddingBottom: space.xs, gap: space.xs }}>{header}</View> : null
   const footerBar = footer ? (
@@ -33,7 +42,7 @@ export function Screen({ children, scroll = true, edges = ['bottom'], footer, sc
     </View>
   ) : null
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={edges}>
+    <View style={[{ flex: 1, backgroundColor: colors.bg }, safe]}>
       {headerBar}
       {scroll ? (
         <>
@@ -57,6 +66,6 @@ export function Screen({ children, scroll = true, edges = ['bottom'], footer, sc
           {footerBar}
         </KeyboardAvoidingView>
       )}
-    </SafeAreaView>
+    </View>
   )
 }

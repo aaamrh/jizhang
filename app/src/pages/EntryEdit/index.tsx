@@ -21,7 +21,7 @@ import { Section } from '../../components/Section'
 import { TagSheet } from '../../components/TagSheet'
 import { TemplateStrip } from '../../components/TemplateStrip'
 import { Txt } from '../../components/Txt'
-import { budgetAlertAfterSave, deleteTemplateFlow, deleteTxnFlow, recordTemplateNow, recurringActions, templateActions, tipAfterSave, txnActions } from '../../hooks/actions'
+import { budgetAlertAfterSave, deleteTemplateFlow, deleteTxnFlow, recordTemplateNow, recurringActions, templateActions, tipAfterSave, txnActions, walletActions } from '../../hooks/actions'
 import { useAsset, useCategories, useTemplates, useTxn, useWallets } from '../../hooks/data'
 import { discardPhoto, pickPhoto, saveTxnPhoto, usePhoto } from '../../hooks/photo'
 import { useUi } from '../../store/uiStore'
@@ -43,7 +43,7 @@ const TYPES: { value: TxnType; label: string }[] = [
 ]
 
 const REVIEWS: { value: Review | 'none'; label: string }[] = [
-  { value: 'none', label: '未细算' },
+  { value: 'none', label: '待细算' },
   { value: 'necessary', label: '必要' },
   { value: 'unnecessary', label: '非必要' },
 ]
@@ -116,9 +116,14 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
   const source = useTxn(id ?? copyFrom)
   const txn = id ? source : undefined
   const linkedAsset = useAsset(txn?.assetId ?? '')
-  const wallets = useWallets()
-  // 转账时连储钱罐一起（往攒钱目标里存、取）
+  // 转账时连储钱罐一起（往心愿里存、取）；只查一次，平时用的在这里筛掉储钱罐
   const transferWallets = useWallets(false, undefined, true)
+  const wallets = useMemo(() => transferWallets.filter((w) => w.kind !== 'jar'), [transferWallets])
+  // 新记一笔默认用上次的钱袋（那个钱袋还在的话）
+  const lastWallet = (t: 'expense' | 'income') => {
+    const w = walletActions.last(t)
+    return w && wallets.some((x) => x.id === w) ? w : (wallets[0]?.id ?? null)
+  }
   const jarIn = id ? undefined : route.params?.transferTo
   const jarOut = id ? undefined : route.params?.transferFrom
   const expenseCats = useCategories('expense')
@@ -127,7 +132,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
   const [type, setType] = useState<TxnType>(source?.type ?? (jarIn || jarOut ? 'transfer' : 'expense'))
   const [expr, setExpr] = useState(source ? centsToInput(source.amountCents) : '')
   const [categoryId, setCategoryId] = useState<string | null>(source?.categoryId ?? null)
-  const [walletId, setWalletId] = useState<string | null>(source?.walletId ?? jarOut ?? wallets[0]?.id ?? null)
+  const [walletId, setWalletId] = useState<string | null>(source?.walletId ?? jarOut ?? lastWallet('expense'))
   const [toWalletId, setToWalletId] = useState<string | null>(source?.toWalletId ?? jarIn ?? (jarOut ? (wallets[0]?.id ?? null) : null))
   const [date, setDate] = useState(txn?.date ?? (id ? undefined : route.params?.date) ?? today())
   const [assetOn, setAssetOn] = useState(!!txn?.assetId)
@@ -199,7 +204,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
         ...(photoUri
           ? [
               {
-                label: '去掉照片',
+                label: '删除照片',
                 danger: true,
                 onPress: () => {
                   if (newPhoto) discardPhoto(newPhoto)
@@ -233,10 +238,10 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
               {formatYuan(txn.amountCents, true)}
             </Txt>
             <Txt v="small" muted>
-              这笔收入是家当卖出时自动生成的。要修改或删除，请到「家当」里找到这件东西，点「撤销」。
+              这笔收入是卖掉家底里的东西时自动生成的。要修改或删除，请到「家底」里找到这件东西，点「撤销」。
             </Txt>
           </Section>
-          <Button title="去看这件家当" onPress={() => navigation.replace('AssetDetail', { id: txn.assetId! })} />
+          <Button title="去看这件东西" onPress={() => navigation.replace('AssetDetail', { id: txn.assetId! })} />
         </Screen>
       </View>
     )
@@ -247,6 +252,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
     if ((t === 'income') !== (type === 'income')) setCategoryId(null)
     if (t !== 'expense') setAssetOn(false)
     if (t !== 'expense' && t !== 'income') setRepeat(null)
+    if (!source && (t === 'expense' || t === 'income')) setWalletId(lastWallet(t))
     setType(t)
   }
 
@@ -262,7 +268,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
       toWalletId: type === 'transfer' ? toWalletId : null,
       date,
       note: assetOn ? note.trim() || cat?.name || '' : note,
-      asset: type === 'expense' && assetOn ? { name: note.trim() || cat?.name || '家当' } : null,
+      asset: type === 'expense' && assetOn ? { name: note.trim() || cat?.name || '东西' } : null,
       memberId,
       tags: type === 'transfer' ? [] : tags,
     }
@@ -272,6 +278,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
       else savedId = txnActions.create(input)
     })
     if (!ok) return
+    if (!id && walletId && (type === 'expense' || type === 'income')) walletActions.remember(type, walletId)
     if (newPhoto !== undefined && savedId) saveTxnPhoto(savedId, newPhoto, txn?.photo ?? null)
     // 选了重复：这一笔算第一次，以后到日子自动记（日期在以前的，补记到今天）
     const repeatMsg = !id && rule && savedId && attempt(() => recurringActions.startFromTxn(savedId!, repeat!)) ? `以后${freqLabel(rule)}自动记这一笔，在“掌柜 → 定时记账”里能改` : null
@@ -309,7 +316,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
     useUi.getState().showActions({
       title: '这笔账',
       items: [
-        { label: '再记一笔同样的', onPress: () => navigation.replace('EntryEdit', { copyFrom: id! }) },
+        { label: '再记一笔', onPress: () => navigation.replace('EntryEdit', { copyFrom: id! }) },
         ...(txn && (txn.type === 'expense' || txn.type === 'income')
           ? [
               { label: '存为常记', onPress: () => navigation.navigate('TemplateForm', { fromTxn: id! }) },
@@ -369,7 +376,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: GUTTER, paddingVertical: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
         {type === 'transfer' ? (
-          <Section list title="信用卡还款、借钱给别人、还别人钱，都在这里记">
+          <Section list title="信用卡还款、借出、还钱">
             <Picker label="转出" value={walletId} options={walletOptions(transferWallets)} onChange={setWalletId} />
             <Picker label="转入" value={toWalletId} options={walletOptions(transferWallets.filter((w) => w.id !== walletId))} onChange={setToWalletId} />
           </Section>
@@ -377,7 +384,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
           <>
             {type === 'refund' ? (
               <Txt v="small" muted>
-                选退款或报销的是哪一类支出，会冲减这一类，不算收入。
+                选退的是哪一类，会从那类支出里减掉，不算收入。
               </Txt>
             ) : null}
             {/* 常记：新记一笔时放在分类上面，点一下直接记上 */}
@@ -441,7 +448,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
                   onChange={setWalletId}
                   trigger={(open, cur) => <SelectChip value={cur?.label ?? '钱袋'} onPress={open} />}
                 />
-                {type === 'expense' ? <CheckChip label="家当" a11yLabel="计入家当" checked={assetOn} onChange={setAssetOn} /> : null}
+                {type === 'expense' ? <CheckChip label="家底" a11yLabel="计入家底" checked={assetOn} onChange={setAssetOn} /> : null}
                 {type === 'expense' || type === 'income' ? (
                   <CheckChip label="常记" a11yLabel="存为常记" checked={asTemplate} onChange={setAsTemplate} />
                 ) : null}
@@ -460,7 +467,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
             ) : null}
             {assetLocked ? (
               <Txt v="caption" color={colors.gold}>
-                关联的家当已经出手，金额和日期不能再改。
+                这笔买的东西已经出手，金额和日期不能再改。
               </Txt>
             ) : null}
             {txn?.recurringId ? (

@@ -1,6 +1,7 @@
 import type { Models } from '../models/index.js'
 import type { Order, Product, User } from '../models/schema.js'
 import type { ProductPatch } from '../models/vip.model.js'
+import type { Tier } from '../models/user.model.js'
 import { AppError } from '../utils/errors.js'
 
 const NEW_USER_DAYS = 7
@@ -34,12 +35,17 @@ const orderDto = (o: Order) => ({
   paidAt: o.paidAt?.toISOString() ?? null,
 })
 
+/** 订单买的是哪一档：按方案的 tier；方案找不到时当大掌柜（老订单都是大掌柜） */
+async function tierOf(m: Models, productId: string): Promise<Tier> {
+  return (await m.vip.findProduct(productId))?.tier === 'noads' ? 'noads' : 'vip'
+}
+
 export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
   /** 订单变成已支付并加会员天数，在一个事务里；重复调用只生效一次 */
   async function fulfil(orderId: string, from: string[], extra: { channelTxnId?: string; note?: string } = {}) {
     return models.transaction(async (m) => {
       const o = await m.vip.markPaid(orderId, from, extra)
-      if (o?.userId) await m.users.extendVip(o.userId, o.days)
+      if (o?.userId) await m.users.extendVip(o.userId, o.days, await tierOf(m, o.productId))
       return o
     })
   }
@@ -59,6 +65,7 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
           const { priceCents, badge } = priceOf(p, user, hasPaid)
           return {
             id: p.id,
+            tier: p.tier,
             name: p.name,
             days: p.days,
             priceCents,
@@ -107,7 +114,7 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
       return models.transaction(async (m) => {
         const o = await m.vip.markRefunded(id, note)
         if (!o) throw new AppError(400, 'invalid_input', '只有已支付的订单可以退款')
-        if (o.userId) await m.users.shortenVip(o.userId, o.days)
+        if (o.userId) await m.users.shortenVip(o.userId, o.days, await tierOf(m, o.productId))
         return orderDto(o)
       })
     },
@@ -127,6 +134,14 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
     adminProducts: () => models.vip.products(),
 
     async adminUpdateProduct(id: string, patch: ProductPatch) {
+      const cur = await models.vip.findProduct(id)
+      if (!cur) throw new AppError(404, 'not_found', '方案不存在')
+      const next = { ...cur, ...patch }
+      // 活动价必须有结束时间，到期自动恢复原价：没有结束时间就等于一直“打折”，划掉的原价成了虚构的
+      if (next.promoPriceCents != null) {
+        if (!next.promoEnd) throw new AppError(400, 'invalid_input', '活动价要填结束时间，到期自动恢复原价')
+        if (next.promoPriceCents >= next.priceCents) throw new AppError(400, 'invalid_input', '活动价要比原价低')
+      }
       const p = await models.vip.updateProduct(id, patch)
       if (!p) throw new AppError(404, 'not_found', '方案不存在')
       return p

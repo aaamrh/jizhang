@@ -128,7 +128,7 @@ export default function FamilyCreatePage({ navigation }: StackProps<'FamilyCreat
         <BookColorPicker value={cover} onChange={setCover} />
       </Section>
       <ShareFromField value={shareFrom} onChange={setShareFrom} ledgerName={name.trim() || '这个家庭账本'} />
-      <Button title="建好了，下一步" variant="primary" disabled={!name.trim() || busy} onPress={create} />
+      <Button title="下一步" variant="primary" disabled={!name.trim() || busy} onPress={create} />
       <Txt v="caption" muted center>
         最多 10 位家人，加入免费
       </Txt>

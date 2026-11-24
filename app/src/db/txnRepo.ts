@@ -109,8 +109,8 @@ function validate(db: DB, ledgerId: string, v: TxnInput) {
   // 退款/报销冲减的是支出分类
   const want = v.type === 'income' ? 'income' : 'expense'
   if (cat.type !== want) throw new DomainError(want === 'income' ? '请选择收入分类' : '请选择支出分类')
-  if (v.asset && v.type !== 'expense') throw new DomainError('只有支出可以计入家当')
-  if (v.asset && !v.asset.name.trim()) throw new DomainError('请填写家当名称')
+  if (v.asset && v.type !== 'expense') throw new DomainError('只有支出可以计入家底')
+  if (v.asset && !v.asset.name.trim()) throw new DomainError('请填写东西的名称')
 }
 
 const fields = (v: TxnInput) => ({
@@ -165,7 +165,7 @@ const isSaleTxn = (x: Txn) => x.type === 'income' && x.assetId !== null
 export function updateTxn(db: DB, id: string, v: TxnInput) {
   const cur = getTxn(db, id)
   if (!cur) throw new DomainError('这笔账已经不存在了')
-  if (isSaleTxn(cur)) throw new DomainError('这笔是家当卖出生成的，请到家当里修改或撤销')
+  if (isSaleTxn(cur)) throw new DomainError('这笔是卖掉家底里的东西生成的，请到「家底」里修改或撤销')
   validate(db, cur.ledgerId, v)
   db.transaction((tx) => {
     let assetId = cur.assetId
@@ -174,7 +174,7 @@ export function updateTxn(db: DB, id: string, v: TxnInput) {
     if (asset && asset.status !== 'holding') {
       // 家当已经出手：买价、日期和关联都不能再动，只能改名
       if (!keep || v.amountCents !== cur.amountCents || v.date !== cur.date) {
-        throw new DomainError('关联的家当已经出手，金额、日期和「计入家当」不能再改')
+        throw new DomainError('这笔买的东西已经出手，金额、日期和「家底」不能再改')
       }
       tx.update(assets).set({ name: v.asset!.name.trim(), ...touched() }).where(eq(assets.id, asset.id)).run()
     } else if (asset && keep) {
@@ -202,9 +202,9 @@ export function updateTxn(db: DB, id: string, v: TxnInput) {
 export function deleteBlocker(db: DB, id: string): string | null {
   const cur = getTxn(db, id)
   if (!cur) return null
-  if (isSaleTxn(cur)) return '这笔是家当卖出生成的，请到家当里撤销卖出'
+  if (isSaleTxn(cur)) return '这笔是卖掉家底里的东西生成的，请到「家底」里撤销卖出'
   const asset = cur.assetId ? db.select().from(assets).where(and(alive(assets), eq(assets.id, cur.assetId))).get() : undefined
-  if (asset && asset.status !== 'holding') return '关联的家当已经出手，不能删除这笔支出。可以先在家当里撤销'
+  if (asset && asset.status !== 'holding') return '这笔买的东西已经出手，不能删除。可以先在「家底」里撤销'
   return null
 }
 
@@ -265,6 +265,16 @@ export function reviewCandidates(db: DB, ledgerId: string, month: string): TxnVi
   return reviewPool(db, ledgerId, month).filter((x) => x.review === null)
 }
 
+/** [start, end) 里还有待细算账的最近一个月（'YYYY-MM'）；都细算过了返回 null。盘账“去细算”用（年、跨月的周不能固定进第一个月） */
+export function latestPendingMonth(db: DB, ledgerId: string, start: string, end: string): string | null {
+  const r = viewQuery(db)
+    .where(and(inLedger(t, ledgerId), eq(t.type, 'expense'), gte(t.date, start), lt(t.date, end), inArray(categories.tier, ['flex', 'want']), sql`${t.review} is null`))
+    .orderBy(desc(t.date))
+    .limit(1)
+    .get()
+  return r ? toTxnView(r).date.slice(0, 7) : null
+}
+
 /** 这个月已经标记过的（必要 / 非必要），复盘页列出来，可以改 */
 export function reviewedList(db: DB, ledgerId: string, month: string): TxnView[] {
   return reviewPool(db, ledgerId, month).filter((x) => x.review !== null)
@@ -292,8 +302,10 @@ export interface EntriesQuery {
   categoryId: string | null
   /** 只看必要 / 非必要 / 待定（按 necessityOf 判断）；'all' 不筛 */
   necessity: Necessity | 'all'
-  /** 去掉买家当的支出（盘账的“不含家当”开关） */
+  /** 去掉添置家底的支出（盘账固定这样） */
   excludeAssets?: boolean
+  /** 看收入（盘账点收入的分类）；不给就是支出和退款 */
+  income?: boolean
 }
 
 /**
@@ -306,7 +318,7 @@ export function listEntries(db: DB, ledgerId: string, q: EntriesQuery): TxnView[
       and(
         inLedger(t, ledgerId),
         q.categoryId ? eq(t.categoryId, q.categoryId) : undefined,
-        inArray(t.type, ['expense', 'refund']),
+        q.income ? eq(t.type, 'income') : inArray(t.type, ['expense', 'refund']),
         gte(t.date, q.start),
         lt(t.date, q.end),
         q.excludeAssets ? sql`not (${t.type} = 'expense' and ${t.assetId} is not null)` : undefined,

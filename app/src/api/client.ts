@@ -51,7 +51,7 @@ export async function request<T>(path: string, init: { method?: string; body?: u
     const data = await res.json().catch(() => ({}))
     if (!res.ok) {
       if (res.status === 401 && sentToken) onUnauthorized?.()
-      throw new ApiError(res.status, data.error ?? 'http_error', data.message ?? '网络请求失败')
+      throw new ApiError(res.status, data.error ?? 'http_error', data.message ?? '网络不太好，稍后再试')
     }
     return data as T
   } catch (e) {

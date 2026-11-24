@@ -9,6 +9,9 @@ export type SettingKey =
   | 'firstLaunchAt'
   | 'lastExportAt'
   | 'syncNudgeAt'
+  | 'notifyNudgeAt' // 首页“通知没开”那行点 × 的时间，30 天内不再提
+  | 'lastWalletExpense' // 上次记支出 / 收入用的钱袋，下次默认还用它
+  | 'lastWalletIncome'
   | 'reminderEnabled'
   | 'reminderTime'
   | 'lockEnabled'

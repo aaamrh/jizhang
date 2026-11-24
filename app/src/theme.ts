@@ -41,6 +41,14 @@ export const vip = {
   goldLight: '#E8CF8A', // 浅金（字、高光）
 }
 
+/** 免广告会员（青花卡）：白瓷底、钴蓝青花。和绛紫鎏金的大掌柜一眼能区分；只用在免广告会员的卡面、选中框上 */
+export const qinghua = {
+  blue: '#1F4E8C', // 钴蓝
+  blueDeep: '#163A6B',
+  porcelain: '#F4F6F8', // 白瓷
+  porcelainDeep: '#E3E9F0',
+}
+
 /** 请帖（家庭账本邀请卡）：朱红洒金纸、金字。只用在请帖上 */
 export const invite = {
   red: '#B5322B',
@@ -163,6 +171,9 @@ export const size = {
   bookSwatch: 32, // 选纸色
   bookHero: 84, // 账本页头、新建时的预览（宽 ≥ 56 才写书名）
   bookInvite: 40, // 请帖上
+  helpDot: 16, // 小标题后面的“?”
+  splashImage: 288, // 开屏图（印 + “账房”二字，assets/splash-icon.png）：必须和 app.json 里 expo-splash-screen 的 imageWidth 一样，系统开屏和 App 开屏才接得上
+  splashContentBottom: 53, // 开屏图里“账房”二字的下沿离图中心多远（1024 图里 700 − 512，按 288 缩放），古话从这下面开始
   flame: 18, // 首页“连续记账”前的小火苗
   flameMoment: 72, // 关口庆祝卡片上的大火苗
   perkArt: 150, // 开通提醒抽屉里每项权益的示意图高度
