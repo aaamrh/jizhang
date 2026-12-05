@@ -11,7 +11,15 @@ export const setIdGenerator = (fn: () => string) => {
   gen = fn
 }
 export const newId = () => gen()
-export const now = () => Date.now()
+let clockOffset = 0
+/**
+ * 手机时间和服务器时间差多少（毫秒）。每次同步按服务器时间校准（db/sync 的 runSync），存在设置里，启动时读回来。
+ * 改动时间都按服务器的钟记：手机时间不准，也不会让改动输给旧数据、悄悄丢掉
+ */
+export const setClockOffset = (ms: number) => {
+  clockOffset = Number.isFinite(ms) ? ms : 0
+}
+export const now = () => Date.now() + clockOffset
 
 /** 每次写入同步表都要带上：更新时间 + 待上传标记 */
 export const touched = () => ({ updatedAt: now(), dirty: true })

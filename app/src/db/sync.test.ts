@@ -1,11 +1,26 @@
 import { eq } from 'drizzle-orm'
 import { beforeEach, describe, expect, it } from 'vitest'
 import type { RemoteLedger, SyncRequest, SyncResponse } from '../types/api'
-import { touched, type DB } from './core'
+import { setClockOffset, touched, type DB } from './core'
 import { createLedger, getLedger, listLedgers, listMembers } from './ledgerRepo'
 import { transactions, wallets } from './schema'
 import { defaultId } from './seed'
-import { applyResponse, bindPersonalLedger, collectDirty, hasDirty, resetForLogout, runSync, setRemote } from './sync'
+import {
+  applyResponse,
+  bindPersonalLedger,
+  collectDirty,
+  hasDirty,
+  mergeStash,
+  personalOwner,
+  resetForLogout,
+  runSync,
+  setPersonalOwner,
+  setRemote,
+  stashedCount,
+  stashPersonal,
+  syncFailedCount,
+  unstashPersonal,
+} from './sync'
 import { makeTestDb } from './testDb'
 import { createTxn } from './txnRepo'
 
@@ -86,7 +101,7 @@ describe('推送', () => {
     expect(txnRow(id).dirty).toBe(true)
   })
 
-  it('被拒绝为 forbidden 的保留 dirty；conflict / invalid 不再重试', async () => {
+  it('被拒绝的不当成传完了：forbidden 下次再试；conflict 记成没传上去、不反复传，改过之后再传', async () => {
     setRemote(db, L, true)
     const a = spend(L)
     const b = spend(L)
@@ -99,7 +114,25 @@ describe('推送', () => {
       }),
     )
     expect(txnRow(a).dirty).toBe(true)
+    expect(txnRow(b).dirty).toBe(true) // 以前清掉 dirty，界面显示“已同步”，换手机才发现少了
+    expect(syncFailedCount(db)).toBe(1)
+    // 没改过：下次不再传 b
+    expect(collectDirty(db).sent.map((x) => x.id)).not.toContain(b)
+    // 改过之后再传；这次收下了，就不算没传上去
+    db.update(transactions).set({ note: '改短了', ...touched() }).where(eq(transactions.id, b)).run()
+    expect(collectDirty(db).sent.map((x) => x.id)).toContain(b)
+    await runSync(db, async () => response([remote(L)]))
     expect(txnRow(b).dirty).toBe(false)
+    expect(syncFailedCount(db)).toBe(0)
+  })
+
+  it('按服务器时间校准手机的钟：之后的改动时间按服务器的钟记', async () => {
+    setRemote(db, L, true)
+    const serverAhead = 10 * 60_000 // 服务器比手机快 10 分钟（手机时间慢了）
+    await runSync(db, async () => response([remote(L)], { serverTime: Date.now() + serverAhead }))
+    const before = Date.now()
+    expect(touched().updatedAt - before).toBeGreaterThan(serverAhead - 5_000)
+    setClockOffset(0)
   })
 
   it('hasMore 时继续拉，直到没有更多', async () => {
@@ -222,12 +255,45 @@ describe('登录时对上个人账本', () => {
     expect(moved[0]!.id).not.toBe(t)
   })
 
-  it('覆盖：本机数据删除，等云端同步下来', async () => {
-    spend(L)
-    const id = await bindPersonalLedger(db, L, deps([remote(S)], { choose: async () => 'overwrite' }))
+  it('合并时默认钱袋、默认分类、预算让云端的赢（时间放到最早），自己记的账照常上传', async () => {
+    spend(L, '本机的账')
+    await bindPersonalLedger(db, L, deps([remote(S)]))
+    const w = db.select().from(wallets).where(eq(wallets.id, defaultId(S, 'wallet.bank'))).get()!
+    expect(w.updatedAt).toBe(1)
+    const moved = db.select().from(transactions).where(eq(transactions.ledgerId, S)).get()!
+    expect(moved.updatedAt).toBeGreaterThan(1)
+  })
+
+  it('不放：登录前的账收起来（不显示、不同步、不删），换一个空账本对上云端的', async () => {
+    spend(L, '登录前的账')
+    let asked = 0
+    const id = await bindPersonalLedger(db, L, deps([remote(S)], { choose: async (n) => ((asked = n), 'keep') }))
+    expect(asked).toBe(1)
     expect(id).toBe(S)
-    expect(db.select().from(transactions).all()).toEqual([])
-    expect(getLedger(db, S)).toMatchObject({ remote: true })
+    expect(listLedgers(db).map((l) => l.id)).toEqual([S])
+    expect(stashedCount(db, 'anon')).toBe(1)
+    expect(collectDirty(db).sent.map((x) => x.entity)).not.toContain('transactions') // 收起来的不上传
+    // 以后可以再放进来
+    mergeStash(db, 'anon', S)
+    expect(stashedCount(db, 'anon')).toBe(0)
+    expect(db.select().from(transactions).where(eq(transactions.ledgerId, S)).get()?.note).toBe('登录前的账')
+  })
+
+  it('换账号：A 的账收起来，B 用自己的空账本；A 再登录时放回来，原样不变', () => {
+    spend(L, 'A 的账')
+    setPersonalOwner(db, 'user-a')
+    // B 登录
+    const fresh = stashPersonal(db, 'user-a')
+    expect(unstashPersonal(db, 'user-b')).toBeUndefined() // B 在这台手机上没收起来过
+    expect(listLedgers(db).map((l) => l.id)).toEqual([fresh])
+    expect(db.select().from(transactions).where(eq(transactions.ledgerId, fresh)).all()).toEqual([])
+    expect(personalOwner(db)).toBe('')
+    // A 再登录：B 的空账本没记过账，直接换回 A 的
+    stashPersonal(db, 'user-b')
+    expect(unstashPersonal(db, 'user-a')).toBe(L)
+    expect(listLedgers(db).map((l) => l.id)).toEqual([L])
+    expect(db.select().from(transactions).where(eq(transactions.ledgerId, L)).get()?.note).toBe('A 的账')
+    expect(personalOwner(db)).toBe('user-a')
   })
 
   it('退出登录：家庭账本、多账本删除，主账本保留但不再同步', () => {

@@ -13,7 +13,8 @@ export type TabParams = {
 export type RootParams = {
   Tabs: NavigatorScreenParams<TabParams>
   // copyFrom：再记一笔同样的；transferTo / transferFrom：往储钱罐存一笔、从储钱罐取出（预填成转账）
-  EntryEdit: { id?: string; copyFrom?: string; transferTo?: string; transferFrom?: string; date?: string } // date：新记一笔的日期（记账日历里补记某天）
+  // date：新记一笔的日期（记账日历里补记某天）；loan：从借还页来，预先选好动作和人
+  EntryEdit: { id?: string; copyFrom?: string; transferTo?: string; transferFrom?: string; date?: string; loan?: { act: 'lend' | 'borrow' | 'collect' | 'repay'; person?: string } }
   Budget: undefined
   YearReport: { year?: number } // 默认今年
   ElderHome: undefined // 长辈模式首页（这个月）
@@ -23,6 +24,8 @@ export type RootParams = {
   Calendar: undefined // 记账日历（大掌柜）
   Tag: { name: string } // 一个标签的所有账，可改名、删除
   Tags: undefined // 所有标签
+  Loans: undefined // 借还：按人列出往来
+  LoanPerson: { person: string } // 和一个人的往来
   AssetDetail: { id: string }
   AssetForm: { id?: string }
   AssetSell: { id: string }

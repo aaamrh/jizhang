@@ -41,6 +41,12 @@ describe('mapper', () => {
       photo: null,
       photoFileId: null,
       photoCachedFor: null,
+      person: null,
+      dueOn: null,
+      backCents: 0,
+      backState: null,
+      backOn: null,
+      links: null,
       createdAt: 1,
     }
     expect(toTxn(r)).toMatchObject({ type: 'refund', review: null, tags: ['报销'] })

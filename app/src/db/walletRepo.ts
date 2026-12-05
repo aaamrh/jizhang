@@ -4,7 +4,7 @@ import type { WalletKind, WalletWithBalance } from '../types/domain'
 import { alive, DomainError, inLedger, newId, removed, touched, type DB } from './core'
 import { transactions as t, wallets } from './schema'
 
-/** 某账本里每个钱袋的账目净流入（不含初始余额）：收入 + 退款 + 转入 − 支出 − 转出 */
+/** 某账本里每个钱袋的账目净流入（不含初始余额）：收入 + 退款 + 转入 + 借入 + 收回 − 支出 − 转出 − 借出 − 还钱 */
 export function walletFlows(db: DB, ledgerId: string): Map<string, number> {
   const out = new Map<string, number>()
   const add = (id: string | null, n: number | null) => {
@@ -12,7 +12,7 @@ export function walletFlows(db: DB, ledgerId: string): Map<string, number> {
   }
   db.select({
     id: t.walletId,
-    s: sql<number>`sum(case when ${t.type} in ('income', 'refund') then ${t.amountCents} else -${t.amountCents} end)`,
+    s: sql<number>`sum(case when ${t.type} in ('income', 'refund', 'borrow', 'collect') then ${t.amountCents} else -${t.amountCents} end)`,
   })
     .from(t)
     .where(inLedger(t, ledgerId))

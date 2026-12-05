@@ -158,6 +158,8 @@ App 深链：`zhangfang://invite/<code>`。
 规则：
 - 只能写自己参与的账本，否则 `forbidden`；同一 id 已在别的账本 `conflict`；单条 `data` 超过 16KB `invalid`。
 - 以 `updatedAt` 较新者为准。上传的比服务器旧时不写入，并把服务器版本放进本次响应，客户端直接覆盖。
+- **时钟**：响应带 `serverTime`（毫秒），客户端按它校准自己的钟，之后的改动时间按服务器的钟记；上传的 `updatedAt` / `deletedAt` 比服务器现在快 1 分钟以上的，服务器压到现在再比较、保存（手机时间快了，不能让这台手机的改动永远赢）。
+- **被拒**：`forbidden` 客户端保留待上传，下次再试；`conflict`（同 id 已在别的账本）、`invalid`（data 超过 16KB）客户端记成“没传上去”，账号页提示，用户改过之后再传，不当成已同步。
 - 收到自己刚上传的记录属正常，按 id 覆盖。
 
 首次登录合并：云端已有个人账本时，把本地个人账本的记录改到云端账本 id 下；默认分类、预算、今天没花钱标记的 id 按新账本 id 重新算，账目里的 categoryId 一并替换。
@@ -166,8 +168,8 @@ App 深链：`zhangfang://invite/<code>`。
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/api/vip/products` | `[{id, name, days, priceCents, originalPriceCents, badge, appleProductId}]`，价格已按当前活动和新用户价算好 |
-| POST | `/api/orders` | `{productId, channel: 'wechat'\|'alipay'\|'apple'\|'mock'}` → `{orderId, amountCents, status, payParams}`；真实渠道未配置 `not_configured` 501 |
+| GET | `/api/vip/products` | `[{id, tier, autoRenew, name, days, priceCents, originalPriceCents, badge, appleProductId}]`，价格已按当前活动和新用户价算好；`tier` 'vip' 大掌柜 / 'noads' 免广告；`autoRenew` 自动续费（iOS 连续包年） |
+| POST | `/api/orders` | `{productId, channel: 'wechat'\|'alipay'\|'apple'\|'mock', expectedPriceCents?}` → `{orderId, amountCents, status, payParams}`；`expectedPriceCents`（页面上的价格）和服务器算的不一样 → 409 `price_changed`；同一方案、同一渠道 2 小时内有没付的单且金额没变，返回那张单不新建（防止付两次）；真实渠道未配置 `not_configured` 501 |
 | GET | `/api/orders/:id` | `{id, productId, channel, amountCents, status: 'pending'\|'paid'\|'closed'\|'refunded', paidAt}` |
 | POST | `/api/orders/:id/mock-pay` | 仅测试环境，模拟支付成功 |
 | POST | `/api/pay/notify/:channel` | 支付渠道回调；未配置返回 501 |

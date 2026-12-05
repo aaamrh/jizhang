@@ -4,7 +4,11 @@ import type { Necessity } from '../utils/necessity'
 
 export type { ColorKey, IconSpec, Necessity }
 
-export type TxnType = 'expense' | 'income' | 'transfer' | 'refund'
+/** lend 借出、borrow 借入、collect 收回、repay 还钱：借还（docs/需求.md §2.3，db/loanRepo） */
+export type TxnType = 'expense' | 'income' | 'transfer' | 'refund' | 'lend' | 'borrow' | 'collect' | 'repay'
+/** 借出、借入的状态：没了结 / 了结 / 收不回来（烂账）/ 对方说不用还了 */
+export type BackState = 'pending' | 'done' | 'lost' | 'forgiven'
+export const LOAN_TYPES: readonly TxnType[] = ['lend', 'borrow', 'collect', 'repay']
 export type CategoryType = 'expense' | 'income'
 export type Tier = 'need' | 'flex' | 'want'
 /** 复盘：必要 / 非必要；没复盘为 null */
@@ -137,6 +141,14 @@ export interface Txn {
   photo: string | null
   photoFileId: string | null
   photoCachedFor: string | null
+  /** 借还：对方是谁 */
+  person: string | null
+  /** 借还：约定哪天还 */
+  dueOn: string | null
+  /** 借出收回了多少 / 借入还了多少 */
+  backCents: number
+  backState: BackState | null
+  backOn: string | null
   createdAt: number
 }
 
@@ -196,7 +208,16 @@ export interface PeriodSummary {
   /** 这段时间买家当花的钱（不管算不算进支出都给出来；盘账写“另买家当”） */
   assetCents: number
   reviewed: number // 复盘过的笔数（弹性和享受里）
+  /** 支出里“能回来的”：借出还没收回的（以后加上待报销的）。盘账、首页写“其中能回来的 ¥X”，图表里标海棠红 */
+  mayReturnCents: number
+  /** 这段时间借出的往来（盘账“能回来的钱 · 借出”）：借出、已收回、待收、收不回来（都按借出那天算） */
+  lend: { lentCents: number; backCents: number; pendingCents: number; lostCents: number }
 }
+
+/** 盘账“花在哪儿”里借出那一行的 categoryId（不是真的分类，点它去借还页） */
+export const LEND_ROW = 'lend'
+/** 收入里“不用还的借款”那一行的 categoryId */
+export const FORGIVEN_ROW = 'forgiven'
 
 export interface MonthSummary extends PeriodSummary {
   month: string

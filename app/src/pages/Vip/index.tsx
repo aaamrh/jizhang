@@ -1,9 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Modal, Pressable, useWindowDimensions, View } from 'react-native'
 import { Button } from '../../components/Button'
 import { showAlert } from '../../components/dialogs'
 import { FeatureIcon } from '../../components/Icon'
-import { defaultPlan, PlanCards } from '../../components/PlanCards'
+import { AutoRenewNote, defaultPlan, PlanCards } from '../../components/PlanCards'
 import { Screen } from '../../components/Screen'
 import { Txt } from '../../components/Txt'
 import { NoAdsCard, VipCard, VipUnlock } from '../../components/Vip'
@@ -60,20 +60,24 @@ export default function VipPage({ navigation, route }: StackProps<'Vip'>) {
     wasVip.current = !!user?.isVip
   }, [user?.isVip])
 
-  useEffect(() => {
+  const reload = useCallback(() => {
     loadProducts()
       .then((ps) => {
         setProducts(ps)
         const of = (t: Tier) => ps.filter((p) => (p.tier ?? 'vip') === t)
-        setPick({ vip: defaultPlan(of('vip')), noads: defaultPlan(of('noads')) })
+        setPick((cur) => {
+          const keep = (t: Tier) => (cur[t] && of(t).some((p) => p.id === cur[t]) ? cur[t] : defaultPlan(of(t)))
+          return { vip: keep('vip'), noads: keep('noads') }
+        })
       })
       .catch((e) => setError(e?.message ?? '暂时取不到价格，稍后再试'))
-  }, [user?.id]) // 登录后重新取：新用户有新人价
+  }, [])
+  useEffect(reload, [reload, user?.id]) // 登录后重新取：新用户有新人价
 
   // 标题跟着标签走：大掌柜 / 免广告
   useEffect(() => navigation.setOptions({ title: TIER_NAME[tier] }), [navigation, tier])
 
-  const plans = (products ?? []).filter((p) => (p.tier ?? 'vip') === tier).slice(0, 3)
+  const plans = (products ?? []).filter((p) => (p.tier ?? 'vip') === tier)
   const hasNoAds = !!products?.some((p) => p.tier === 'noads')
   const chosen = plans.find((p) => p.id === pick[tier])
   const active = activeOf(user, tier)
@@ -83,9 +87,10 @@ export default function VipPage({ navigation, route }: StackProps<'Vip'>) {
     if (!user) return navigation.navigate('Login')
     if (!chosen || busy) return
     setBusy(true)
-    const ok = await buyVip(chosen.id)
+    const st = await buyVip(chosen)
     setBusy(false)
-    if (ok && tier === 'noads' && useAuth.getState().user?.adFree) useUi.getState().showToast('已开通免广告')
+    if (!st) reload() // 没下成单（比如价格刚变了）：取一次最新价格
+    if (st === 'paid' && tier === 'noads' && useAuth.getState().user?.adFree) useUi.getState().showToast('已开通免广告')
   }
 
   const card = (t: Tier, style: object) =>
@@ -99,6 +104,7 @@ export default function VipPage({ navigation, route }: StackProps<'Vip'>) {
   const footer =
     coveredByVip || !plans.length ? null : (
       <View style={{ gap: space.xs }}>
+        {chosen?.autoRenew ? <AutoRenewNote p={chosen} /> : null}
         <Button
           title={!user ? `登录后开通${TIER_NAME[tier]}` : `${active ? '续费' : '开通'}${TIER_NAME[tier]}${chosen ? ` ${formatYuan(chosen.priceCents)}` : ''}`}
           variant="primary"

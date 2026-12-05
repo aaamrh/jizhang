@@ -105,6 +105,8 @@ export interface SyncResponse {
   cursors: Record<string, number>
   hasMore: boolean
   rejected: { entity: Entity; id: string; reason: 'forbidden' | 'conflict' | 'invalid' }[]
+  /** 服务器现在的时间（毫秒）：手机据此校准自己的钟（旧服务器没有） */
+  serverTime?: number
 }
 
 export type Tier = 'vip' | 'noads'
@@ -113,6 +115,8 @@ export interface Product {
   id: string
   /** 哪一档：大掌柜 / 免广告（旧服务器没有这个字段，当大掌柜） */
   tier?: Tier
+  /** 自动续费（iOS 连续包年）：要单独写清续费价格和取消方法，默认不选 */
+  autoRenew?: boolean
   name: string
   days: number
   priceCents: number

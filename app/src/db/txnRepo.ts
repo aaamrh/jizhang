@@ -1,4 +1,5 @@
 import { and, asc, count, desc, eq, gte, inArray, like, lt, or, sql } from 'drizzle-orm'
+import { loanDeleteBlocker, undoSettle } from './loanRepo'
 import { alias } from 'drizzle-orm/sqlite-core'
 import { toTxn, toTxnView } from '../mapper/txn'
 import type { Review, Txn, TxnInput, TxnView } from '../types/domain'
@@ -12,7 +13,7 @@ import { assets, categories, transactions as t, wallets } from './schema'
 const toWallets = alias(wallets, 'to_wallets')
 
 /** 带分类、钱袋名称的账目查询 */
-function viewQuery(db: DB) {
+export function viewQuery(db: DB) {
   return db
     .select({
       txn: t,
@@ -37,6 +38,15 @@ export function getTxn(db: DB, id: string): Txn | undefined {
 export function getTxnView(db: DB, id: string): TxnView | undefined {
   const r = viewQuery(db).where(and(alive(t), eq(t.id, id))).get()
   return r ? toTxnView(r) : undefined
+}
+
+/** 借还：和这个人的每一笔往来（含多还的利息那笔），新的在前 */
+export function personTxns(db: DB, ledgerId: string, person: string): TxnView[] {
+  return viewQuery(db)
+    .where(and(inLedger(t, ledgerId), eq(t.person, person)))
+    .orderBy(desc(t.date), desc(t.createdAt))
+    .all()
+    .map(toTxnView)
 }
 
 export function listMonthTxns(db: DB, ledgerId: string, month: string): TxnView[] {
@@ -203,6 +213,8 @@ export function deleteBlocker(db: DB, id: string): string | null {
   const cur = getTxn(db, id)
   if (!cur) return null
   if (isSaleTxn(cur)) return '这笔是卖掉家底里的东西生成的，请到「家底」里撤销卖出'
+  const loan = loanDeleteBlocker(db, id) // 借出 / 借入后面已经有收回 / 还钱
+  if (loan) return loan
   const asset = cur.assetId ? db.select().from(assets).where(and(alive(assets), eq(assets.id, cur.assetId))).get() : undefined
   if (asset && asset.status !== 'holding') return '这笔买的东西已经出手，不能删除。可以先在「家底」里撤销'
   return null
@@ -213,6 +225,7 @@ export function deleteTxn(db: DB, id: string) {
   if (!cur) return
   const blocker = deleteBlocker(db, id)
   if (blocker) throw new DomainError(blocker)
+  if (cur.type === 'collect' || cur.type === 'repay') return undoSettle(db, id) // 分出去的钱退回到借出 / 借入上
   const asset = cur.assetId ? db.select().from(assets).where(and(alive(assets), eq(assets.id, cur.assetId))).get() : undefined
   db.transaction((tx) => {
     tx.update(t).set(removed()).where(eq(t.id, id)).run()

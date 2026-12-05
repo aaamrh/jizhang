@@ -1,6 +1,6 @@
 import { and, count, desc, eq, gte, inArray, lt, sql } from 'drizzle-orm'
 import { toCategory } from '../mapper/category'
-import type { CategoryAmount, MonthSummary, PeriodSummary } from '../types/domain'
+import { FORGIVEN_ROW, LEND_ROW, type CategoryAmount, type MonthSummary, type PeriodSummary } from '../types/domain'
 import { monthRange } from '../utils/dates'
 import { legacyReview, NECESSITIES, necessityOf, type Necessity } from '../utils/necessity'
 import { inLedger, type DB } from './core'
@@ -8,7 +8,8 @@ import { categories, transactions as t } from './schema'
 
 /**
  * 一段日期 [start, end) 的汇总。
- * - 支出 = 支出 − 退款/报销（按分类冲减）
+ * - 支出 = 支出 − 退款（按分类冲减）+ 借出没收回的（先算支出，收回的从借出那天减掉；docs/需求.md §2.1）
+ * - 收入另加：借入对方说不用还了，剩下的那天算收入
  * - excludeAssets：去掉买家当的支出（关联了家当的支出），只看日常消费（盘账固定这样，流水不去掉）。
  *   去掉时结余仍按真花出去的钱算：收入 − 日常支出 − 买家当（手机买了，钱确实不在了）
  * - filter：只算某一种必要性的支出（复盘标记优先，没标记按分类档位推定）；收入不受影响
@@ -87,8 +88,53 @@ export function rangeSummary(
       .where(and(inRange, eq(t.type, 'expense'), inArray(categories.tier, ['flex', 'want']), inArray(t.review, ['necessary', 'unnecessary'])))
       .get()?.n ?? 0
 
+  // 借出：先算支出（记在借出那天），收回的从原来那天减掉（backCents），收不回来的照样算。不进细算、必要性
+  const lend = { lentCents: 0, backCents: 0, pendingCents: 0, lostCents: 0 }
+  for (const r of db
+    .select({ amountCents: t.amountCents, backCents: t.backCents, backState: t.backState })
+    .from(t)
+    .where(and(inRange, eq(t.type, 'lend')))
+    .all()) {
+    const left = r.amountCents - r.backCents
+    lend.lentCents += r.amountCents
+    lend.backCents += r.backCents
+    if (r.backState === 'lost') lend.lostCents += left
+    else lend.pendingCents += left
+  }
+  const lendNet = lend.lentCents - lend.backCents
+  if (filter === 'all' && lendNet > 0) {
+    expenseCents += lendNet
+    list.push({ categoryId: LEND_ROW, name: '借出', icon: { kind: 'retro', name: 'brocade-pouch' }, color: 'zhuhong', tier: null, cents: lendNet })
+    list.sort((a, b) => b.cents - a.cents)
+  }
+  // 借入对方说不用还了：剩下的钱在“不用还了”那天算收入
+  const forgivenCents = Number(
+    db
+      .select({ n: sql<number>`coalesce(sum(${t.amountCents} - ${t.backCents}), 0)` })
+      .from(t)
+      .where(and(inLedger(t, ledgerId), eq(t.type, 'borrow'), eq(t.backState, 'forgiven'), gte(t.backOn, start), lt(t.backOn, end)))
+      .get()?.n ?? 0,
+  )
+  if (forgivenCents > 0) {
+    incomeCents += forgivenCents
+    incomeList.push({ categoryId: FORGIVEN_ROW, name: '不用还的借款', icon: { kind: 'retro', name: 'iou' }, color: 'songlv', tier: null, cents: forgivenCents })
+    incomeList.sort((a, b) => b.cents - a.cents)
+  }
+
   const balanceCents = incomeCents - expenseCents - (excludeAssets ? assetCents : 0)
-  return { incomeCents, expenseCents, balanceCents, txnCount, necessity, categories: list, incomeCategories: incomeList, assetCents, reviewed }
+  return {
+    incomeCents,
+    expenseCents,
+    balanceCents,
+    txnCount,
+    necessity,
+    categories: list,
+    incomeCategories: incomeList,
+    assetCents,
+    reviewed,
+    mayReturnCents: filter === 'all' ? lend.pendingCents : 0,
+    lend,
+  }
 }
 
 /**
@@ -126,6 +172,17 @@ export function dailySpend(
     const signed = (r.type === 'expense' ? 1 : -1) * Number(r.cents ?? 0)
     byDay.set(r.date, (byDay.get(r.date) ?? 0) + signed)
   }
+  if (filter === 'all') {
+    // 借出算进借出那天（减掉已收回的），和 rangeSummary 一样
+    for (const r of db
+      .select({ date: t.date, cents: sql<number>`sum(${t.amountCents} - ${t.backCents})` })
+      .from(t)
+      .where(and(inLedger(t, ledgerId), gte(t.date, start), lt(t.date, end), eq(t.type, 'lend')))
+      .groupBy(t.date)
+      .all()) {
+      byDay.set(r.date, (byDay.get(r.date) ?? 0) + Number(r.cents ?? 0))
+    }
+  }
   return [...byDay.entries()].map(([date, cents]) => ({ date, cents }))
 }
 
@@ -134,12 +191,12 @@ export function monthSummary(db: DB, ledgerId: string, month: string, excludeAss
   return { month, ...rangeSummary(db, ledgerId, start, end, excludeAssets, filter) }
 }
 
-/** 一段日期内金额最大的一笔日常支出的 id（买家当的不算，和盘账的口径一样） */
+/** 一段日期内金额最大的一笔支出的 id（含买家底的，和盘账的口径一样） */
 export function largestExpenseId(db: DB, ledgerId: string, start: string, end: string): string | undefined {
   return db
     .select({ id: t.id })
     .from(t)
-    .where(and(inLedger(t, ledgerId), eq(t.type, 'expense'), gte(t.date, start), lt(t.date, end), sql`${t.assetId} is null`))
+    .where(and(inLedger(t, ledgerId), eq(t.type, 'expense'), gte(t.date, start), lt(t.date, end)))
     .orderBy(desc(t.amountCents), desc(t.createdAt))
     .get()?.id
 }

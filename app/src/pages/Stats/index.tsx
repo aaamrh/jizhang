@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { FeatureIcon } from '../../components/Icon'
+import { FORGIVEN_ROW, LEND_ROW } from '../../types/domain'
 import { Pressable, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { runOnJS } from 'react-native-reanimated'
@@ -22,7 +24,7 @@ import { useBudgetStatus, useDailySpend, useFamilies, useMembers, usePeriodStats
 import { txnActions } from '../../hooks/actions'
 import { useFamilyFeed, useFamilyPeriod } from '../../hooks/familyFeed'
 import { useSettings } from '../../store/settingsStore'
-import { amountColor, categoryColors, colors, necessityColors, size, space, tierColors } from '../../theme'
+import { amountColor, categoryColors, colors, expenseColor, necessityColors, radius, size, space, tierColors } from '../../theme'
 import type { TabProps } from '../../types/navigation'
 import { monthOf, periodLabel, periodRange, shiftPeriod, today, weekStartOf, type PeriodKind } from '../../utils/dates'
 import { VIP_NAME } from '../../utils/copy'
@@ -42,8 +44,9 @@ const FLIP_X = 48
 const CAT_SHOWN = 5
 
 export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
-  // 盘账固定不含家当：只看日常花销；买家当的钱在顶上单说一句“另买家当”（用户：一般默认肯定都是不含固定资产的）
-  const excludeAssets = true
+  // 盘账含家底（2026-12-03 用户：“默认肯定包括家当啊，也可判断这个手机买的值不值”）：买手机也是花钱，算进支出、花在哪儿、累计线和预算比；
+  // 顶上单说一句“其中家底 ¥X”，点开是家底。和首页、预算同一口径。（11-24 曾定为不含家底，已改）
+  const excludeAssets = false
   const [catAll, setCatAll] = useState(false)
   const [kind, setKind] = useState<PeriodKind>('month')
   const [anchor, setAnchor] = useState(today())
@@ -109,7 +112,7 @@ export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
   // - 月、年：支出、收入、结余，和流水一样
   type Col = { label: string; value: string; color?: string; onClear?: () => void; roll?: { cents: number; signed?: boolean } }
   const spendCol: Col = {
-    label: filtered ? filterName : '支出', // 不含家底，下面另起一行说“另添家底”
+    label: filtered ? filterName : '支出', // 含家底，下面另起一行说“其中家底”
     value: formatPlain(summary.expenseCents),
     roll: { cents: summary.expenseCents },
     color: amountColor(-summary.expenseCents),
@@ -188,9 +191,10 @@ export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
           cents={c.cents}
           max={list[0]!.cents}
           total={list.length > 1 ? total : 0}
-          color={categoryColors[c.color]}
-          leading={<CategoryIcon icon={c.icon} color={c.color} />}
-          onPress={onPick ? () => onPick(c) : undefined}
+          // 借出那一行不是真的分类：海棠红（能回来的钱），点开去借还页
+          color={c.categoryId === LEND_ROW ? colors.back : categoryColors[c.color]}
+          leading={c.categoryId === LEND_ROW ? <FeatureIcon name="iou" color={colors.back} /> : <CategoryIcon icon={c.icon} color={c.color} />}
+          onPress={c.categoryId === LEND_ROW ? () => navigation.navigate('Loans') : onPick ? () => onPick(c) : undefined}
         />
       ))}
       {/* 展开不是主要操作，灰字就好（红色只给“记”、主按钮和花出去的钱） */}
@@ -252,11 +256,21 @@ export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
           {insight}
         </Txt>
       ) : null}
-      {/* 添置家底不算进上面的支出，但不藏起来：单说一句，点开是家底 */}
+      {/* 支出里能回来的（借出还没收回的）：海棠红小块，点开是借还页（docs/需求.md §2.1） */}
+      {!familyView && s.mayReturnCents > 0 ? (
+        <Pressable accessibilityRole="button" hitSlop={space.xs} onPress={() => navigation.navigate('Loans')} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+          <View style={{ width: space.xs, height: space.xs, borderRadius: radius.xs, backgroundColor: colors.back }} />
+          <Txt v="caption" muted>
+            其中能回来的 <Txt v="caption" color={amountColor(-s.mayReturnCents)}>{formatYuan(s.mayReturnCents)}</Txt>
+          </Txt>
+          <Icon as={ChevronRight} size="inline" color={colors.ink3} />
+        </Pressable>
+      ) : null}
+      {/* 支出里有多少是买家底的：单说一句，点开是家底 */}
       {!familyView && s.assetCents > 0 ? (
         <Pressable accessibilityRole="button" hitSlop={space.xs} onPress={() => navigation.navigate('Tabs', { screen: 'Assets' })} style={{ flexDirection: 'row', alignItems: 'center' }}>
           <Txt v="caption" muted>
-            另添家底 <Txt v="caption" color={amountColor(-s.assetCents)}>{formatYuan(s.assetCents)}</Txt>
+            其中家底 <Txt v="caption" color={amountColor(-s.assetCents)}>{formatYuan(s.assetCents)}</Txt>
           </Txt>
           <Icon as={ChevronRight} size="inline" color={colors.ink3} />
         </Pressable>
@@ -320,7 +334,11 @@ export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
                       total={s.incomeCategories.length > 1 ? s.incomeCents : 0}
                       color={categoryColors[c.color]}
                       leading={<CategoryIcon icon={c.icon} color={c.color} />}
-                      onPress={() => setSheet({ label: c.name, period: periodLabel(kind, anchor), start, end, categoryId: c.categoryId, necessity: 'all', income: true })}
+                      onPress={() =>
+                        c.categoryId === FORGIVEN_ROW
+                          ? navigation.navigate('Loans')
+                          : setSheet({ label: c.name, period: periodLabel(kind, anchor), start, end, categoryId: c.categoryId, necessity: 'all', income: true })
+                      }
                     />
                   ))}
                 </View>
@@ -332,6 +350,24 @@ export default function StatsPage({ navigation, route }: TabProps<'Stats'>) {
                 {catRows(s.categories, s.expenseCents, (c) =>
                   setSheet({ label: c.name, period: periodLabel(kind, anchor), start, end, categoryId: c.categoryId, necessity: filter, excludeAssets }),
                 )}
+              </Section>
+            ) : null}
+
+            {/* 能回来的钱：这里不看“值不值”，看收没收回、收不回（docs/需求.md §2.1）；报销做好后也放这里 */}
+            {!familyView && s.lend.lentCents > 0 ? (
+              <Section title="能回来的钱">
+                <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Loans')} style={{ gap: space.xs }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+                    <View style={{ width: space.xs, height: space.xs, borderRadius: radius.xs, backgroundColor: colors.back }} />
+                    <Txt v="small" style={{ flex: 1 }}>
+                      借出 <Txt v="small" color={expenseColor}>{formatPlain(s.lend.lentCents)}</Txt>
+                    </Txt>
+                    <Icon as={ChevronRight} size="inline" color={colors.ink3} />
+                  </View>
+                  <Txt v="caption" muted>
+                    已收回 {formatPlain(s.lend.backCents)} · 待收 {formatPlain(s.lend.pendingCents)} · 收不回 {formatPlain(s.lend.lostCents)}
+                  </Txt>
+                </Pressable>
               </Section>
             ) : null}
 

@@ -79,6 +79,20 @@ describe('同步', () => {
     expect(p2.hasMore).toBe(false)
   }, 30_000)
 
+  it('手机时间比服务器快：改动时间压到服务器现在，别的设备之后还能改；响应带服务器时间', async () => {
+    const u = await userWithLedger()
+    const id = uuid()
+    const future = Date.now() + 365 * 86_400_000 // 时间快了一年的手机
+    const r1 = (await sync(u.token, { cursors: {}, changes: { transactions: [rec(u.lid, future, { amount: 1 }, id)] } })).body
+    expect(typeof r1.serverTime).toBe('number')
+    const saved = r1.changes.transactions.find((x: any) => x.id === id)
+    expect(saved.updatedAt).toBeLessThanOrEqual(r1.serverTime)
+    // 另一台时间正常的手机现在改它：能改上
+    const r2 = (await sync(u.token, { cursors: {}, changes: { transactions: [rec(u.lid, Date.now() + 1000, { amount: 2 }, id)] } })).body
+    const after = r2.changes.transactions.find((x: any) => x.id === id)
+    expect(after.data.amount).toBe(2)
+  })
+
   it('一次上传超过 500 条 → 400', async () => {
     const u = await userWithLedger()
     const r = await sync(u.token, { changes: { transactions: Array.from({ length: 501 }, () => rec(u.lid, 1)) } })

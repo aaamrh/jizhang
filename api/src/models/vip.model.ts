@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, sql } from 'drizzle-orm'
+import { and, asc, count, desc, eq, gte, inArray, sql } from 'drizzle-orm'
 import type { DB } from './index.js'
 import { orders, products, type Product } from './schema.js'
 import { cnToday } from './sql.js'
@@ -10,7 +10,7 @@ const DEFAULT_PRODUCTS: (typeof products.$inferInsert)[] = [
   { id: 'month', name: '月卡', days: 30, priceCents: 800, sort: 1 },
   { id: 'year', name: '年卡', days: 365, priceCents: 4500, newUserPriceCents: 2800, sort: 2 },
   { id: 'three_year', name: '3 年卡', days: 1095, priceCents: 11900, sort: 3 },
-  { id: 'year_auto', name: '连续包年', days: 365, priceCents: 3800, newUserPriceCents: 2800, platform: 'ios', sort: 0 },
+  { id: 'year_auto', name: '连续包年', days: 365, priceCents: 3800, newUserPriceCents: 2800, platform: 'ios', autoRenew: true, sort: 4 },
   // 免广告会员（青花卡）：只免广告，比大掌柜便宜；价格是占位，后台改
   { id: 'noads_month', tier: 'noads', name: '月卡', days: 30, priceCents: 300, sort: 11 },
   { id: 'noads_year', tier: 'noads', name: '年卡', days: 365, priceCents: 1800, sort: 12 },
@@ -37,6 +37,23 @@ export const vipModel = (db: DB) => ({
   // ── 订单 ──
   async insertOrder(v: { userId: string; productId: string; channel: string; amountCents: number; days: number }) {
     return (await db.insert(orders).values(v).returning())[0]!
+  },
+
+  /** 同一个人、同一方案、同一渠道、since 之后下的还没付的单（最新的一张） */
+  async findPendingOrder(userId: string, productId: string, channel: string, since: Date) {
+    return (
+      await db
+        .select()
+        .from(orders)
+        .where(and(eq(orders.userId, userId), eq(orders.productId, productId), eq(orders.channel, channel), eq(orders.status, 'pending'), gte(orders.createdAt, since)))
+        .orderBy(desc(orders.createdAt))
+        .limit(1)
+    )[0]
+  },
+
+  /** 关掉一张还没付的单（价格变了、重新下单时） */
+  async closeOrder(id: string) {
+    await db.update(orders).set({ status: 'closed' }).where(and(eq(orders.id, id), eq(orders.status, 'pending')))
   },
 
   async findOrder(id: string) {

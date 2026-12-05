@@ -1,12 +1,13 @@
 // 同步：本地优先。规则见 docs/需求.md §14、docs/api.md「同步」
-import { and, count, eq, getTableColumns, inArray, isNull, ne, or, type SQL } from 'drizzle-orm'
+import { and, count, eq, getTableColumns, inArray, isNotNull, isNull, ne, or, type SQL } from 'drizzle-orm'
 import { memberRowOf } from '../mapper/member'
 import { fromSyncRecord, toSyncRecord } from '../mapper/sync'
 import { ENTITIES, type Entity, type RemoteLedger, type SyncRecord, type SyncRequest, type SyncResponse } from '../types/api'
 import { exportLedger, importLedger } from './backup'
-import { newId, now, type DB } from './core'
-import { getLedger, listLedgers } from './ledgerRepo'
-import { ledgers, members, SYNC_TABLES } from './schema'
+import { newId, now, setClockOffset, type DB } from './core'
+import { getSetting, setSetting } from './settingsRepo'
+import { createLedger, getLedger, listLedgers, personalLedger } from './ledgerRepo'
+import { budgets, categories, dayMarks, ledgers, members, SYNC_TABLES, wallets } from './schema'
 
 export const MAX_PUSH = 500 // 服务器每次最多收 500 条
 const MAX_ROUNDS = 50
@@ -27,16 +28,34 @@ export function hasDirty(db: DB) {
   )
 }
 
-/** 取出待上传的行，最多 limit 条 */
+/** 服务器没收下的记录（数据太大、和别的账本的记录同 id）：{ "实体:id": 当时的 updatedAt }。用户再改一次（updatedAt 变了）就重新传 */
+export function readFailed(db: DB): Record<string, number> {
+  try {
+    return JSON.parse(getSetting(db, 'syncFailed') || '{}') as Record<string, number>
+  } catch {
+    return {}
+  }
+}
+/** 有几笔没能传到云端（账号页显示） */
+export const syncFailedCount = (db: DB) => Object.keys(readFailed(db)).length
+
+/** 取出待上传的行，最多 limit 条（服务器没收下、之后也没改过的跳过，不反复传） */
 export function collectDirty(db: DB, limit = MAX_PUSH): { changes: SyncRequest['changes']; sent: Sent[] } {
   const ids = remoteIds(db)
   const changes: SyncRequest['changes'] = {}
   const sent: Sent[] = []
   if (!ids.length) return { changes, sent }
+  const failed = readFailed(db)
   for (const e of ENTITIES) {
     const left = limit - sent.length
     if (left <= 0) break
-    const rows = db.select().from(table(e)).where(and(eq(table(e).dirty, true), inArray(table(e).ledgerId, ids))).limit(left).all()
+    const rows = db
+      .select()
+      .from(table(e))
+      .where(and(eq(table(e).dirty, true), inArray(table(e).ledgerId, ids)))
+      .all()
+      .filter((r) => failed[`${e}:${r.id}`] !== r.updatedAt)
+      .slice(0, left)
     if (!rows.length) continue
     changes[e] = rows.map((r) => toSyncRecord(r as never))
     rows.forEach((r) => sent.push({ entity: e, id: r.id, updatedAt: r.updatedAt }))
@@ -127,12 +146,23 @@ export function applyResponse(db: DB, res: SyncResponse, sent: Sent[]) {
       tx.update(ledgers).set({ cursor }).where(and(eq(ledgers.id, id), ne(ledgers.cursor, cursor))).run()
     }
 
-    const forbidden = new Set(res.rejected.filter((r) => r.reason === 'forbidden').map((r) => `${r.entity}:${r.id}`))
+    // 被拒的不清 dirty：forbidden（暂时没权限）以后再试；conflict / invalid 记成“没传上去”，账号页告诉用户，改过之后再传。
+    // 以前这两种也当成传完了，界面显示“已同步”，换手机才发现账没了
+    const rejected = new Map(res.rejected.map((r) => [`${r.entity}:${r.id}`, r.reason]))
+    const failed = readFailed(tx)
     for (const s of sent) {
-      if (forbidden.has(`${s.entity}:${s.id}`)) continue
+      const key = `${s.entity}:${s.id}`
+      const reason = rejected.get(key)
+      if (reason === 'forbidden') continue
+      if (reason) {
+        failed[key] = s.updatedAt
+        continue
+      }
+      delete failed[key]
       const t = table(s.entity)
       tx.update(t).set({ dirty: false }).where(and(eq(t.id, s.id), eq(t.updatedAt, s.updatedAt), eq(t.dirty, true))).run()
     }
+    setSetting(tx, 'syncFailed', JSON.stringify(failed))
   })
   return { elderOn, removed }
 }
@@ -143,7 +173,14 @@ export async function runSync(db: DB, send: (req: SyncRequest) => Promise<SyncRe
   const removed: string[] = []
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const { changes, sent } = collectDirty(db)
+    const t0 = Date.now()
     const res = await send({ cursors: cursorsOf(db), changes })
+    if (typeof res.serverTime === 'number') {
+      // 按服务器时间校准手机的钟：请求来回的中点对应服务器给的时间
+      const offset = Math.round(res.serverTime - (t0 + Date.now()) / 2)
+      setClockOffset(offset)
+      setSetting(db, 'clockOffset', String(offset))
+    }
     const r = applyResponse(db, res, sent)
     elderOn ||= r.elderOn
     removed.push(...r.removed)
@@ -199,25 +236,121 @@ export function rehomeLedger(db: DB, fromId: string, toId: string) {
     .run()
   importLedger(db, toId, exportLedger(db, fromId, { keepLocalPhotos: true }), { keepLocalPhotos: true })
   purgeLedger(db, fromId)
+  // 并进云端已有的账本时，默认的钱袋（没填过余额的）、默认分类、预算、“今天没花钱”让云端的赢：时间放到最早，同步时服务器版本覆盖本机。
+  // 以前这些行刚导入、时间是现在，一定赢，新手机上没动过的默认值把云端设好的余额、改过的分类、预算改了回去
+  db.update(wallets).set({ updatedAt: 1 }).where(and(eq(wallets.ledgerId, toId), isNotNull(wallets.key), eq(wallets.initialCents, 0))).run()
+  db.update(categories).set({ updatedAt: 1 }).where(and(eq(categories.ledgerId, toId), isNotNull(categories.key))).run()
+  db.update(budgets).set({ updatedAt: 1 }).where(eq(budgets.ledgerId, toId)).run()
+  db.update(dayMarks).set({ updatedAt: 1 }).where(eq(dayMarks.ledgerId, toId)).run()
+}
+
+// ───────── 换账号：本机的账不混进别人的账号 ─────────
+
+const readStash = (db: DB): Record<string, string> => {
+  try {
+    return JSON.parse(getSetting(db, 'stashedLedgers') || '{}') as Record<string, string>
+  } catch {
+    return {}
+  }
+}
+const writeStash = (db: DB, m: Record<string, string>) => setSetting(db, 'stashedLedgers', JSON.stringify(m))
+
+/** 本机“我的账本”属于哪个账号；没绑定过返回 ''（登录前记的账） */
+export const personalOwner = (db: DB) => getSetting(db, 'personalOwner') ?? ''
+export const setPersonalOwner = (db: DB, userId: string) => setSetting(db, 'personalOwner', userId)
+
+/**
+ * 换账号登录时把本机的“我的账本”收起来：不显示、不同步、不删，记在 owner（账号 id，登录前记的用 'anon'）名下；
+ * 那个账号以后在这台手机上再登录时放回来（unstashPersonal）。没记过账的空账本直接删，不收。
+ * 之后建一个新的空“我的账本”给新账号用。返回新的个人账本 id
+ */
+export function stashPersonal(db: DB, owner: string): string {
+  const p = personalLedger(db)
+  if (p) {
+    if (hasUserData(db, p.id)) {
+      const m = readStash(db)
+      if (m[owner] && m[owner] !== p.id) purgeLedger(db, m[owner]) // 同一个名下只留一份
+      db.update(ledgers).set({ type: 'stash', remote: false, cursor: 0, myRole: null }).where(eq(ledgers.id, p.id)).run()
+      writeStash(db, { ...m, [owner]: p.id })
+    } else {
+      purgeLedger(db, p.id)
+    }
+  }
+  setSetting(db, 'personalOwner', '')
+  return createLedger(db, { name: '我的账本', type: 'personal' })
+}
+
+/**
+ * 这个账号以前在这台手机上收起来的账本放回来，当“我的账本”。这时的“我的账本”是刚建的空账本（有账就不动，返回 undefined）。
+ * 没有收起来的返回 undefined
+ */
+export function unstashPersonal(db: DB, owner: string): string | undefined {
+  const m = readStash(db)
+  const id = m[owner]
+  if (!id || !getLedger(db, id)) return undefined
+  const cur = personalLedger(db)
+  if (cur && cur.id !== id) {
+    if (hasUserData(db, cur.id)) return undefined
+    purgeLedger(db, cur.id)
+  }
+  db.update(ledgers).set({ type: 'personal' }).where(eq(ledgers.id, id)).run()
+  delete m[owner]
+  writeStash(db, m)
+  setSetting(db, 'personalOwner', owner === 'anon' ? '' : owner)
+  return id
+}
+
+/** 收起来的账本里有几笔账（账号页“登录前记的 N 笔”） */
+export function stashedCount(db: DB, owner: string) {
+  const id = readStash(db)[owner]
+  if (!id) return 0
+  const t = table('transactions')
+  return db.select({ n: count() }).from(t).where(and(eq(t.ledgerId, id), isNull(t.deletedAt))).get()?.n ?? 0
+}
+
+/** 收起来的账并进当前“我的账本”（之后随同步传到这个账号） */
+export function mergeStash(db: DB, owner: string, intoId: string) {
+  const m = readStash(db)
+  const id = m[owner]
+  if (!id) return
+  rehomeLedger(db, id, intoId)
+  delete m[owner]
+  writeStash(db, m)
+}
+
+/** 删掉收起来的账 */
+export function dropStash(db: DB, owner: string) {
+  const m = readStash(db)
+  if (m[owner]) purgeLedger(db, m[owner])
+  delete m[owner]
+  writeStash(db, m)
 }
 
 export interface BindDeps {
   listRemote: () => Promise<RemoteLedger[]>
   createRemote: (v: { id: string; name: string; type: 'personal' }) => Promise<RemoteLedger>
-  /** 云端已有个人账本、本机也记过账时，问用户：合并，还是用云端覆盖本机 */
-  choose: () => Promise<'merge' | 'overwrite'>
+  /** 本机有登录前记的账（n 笔）时问一次：放进这个账号（merge），还是不放、先收起来（keep） */
+  choose: (n: number) => Promise<'merge' | 'keep'>
   /** 创建账本时 id 已被别的账号占用（这台手机以前登过别的账号） */
   isIdTaken: (e: unknown) => boolean
 }
 
 /**
  * 登录后把本机个人账本和账号的个人账本对上，返回之后的个人账本 id：
+ * - 本机有登录前记的账（不是这个账号的账本）：先问放不放进这个账号；不放就收起来（stashPersonal 'anon'），换一个空账本；
  * - 云端没有：用本机账本的 id 在云端创建，全部记录待上传（id 被占用时先换个新 id）；
  * - 云端有、id 相同：直接同步；
- * - 云端有、id 不同：本机没记过账就直接用云端的；记过账让用户选合并或覆盖。
+ * - 云端有、id 不同：本机有账就并进云端的账本（默认值以云端为准，见 rehomeLedger），没账直接用云端的。
+ * 不再有“用云端的覆盖本机”：不放的账收起来，不删。
+ * （本机账本是另一个账号的，在这之前已经由登录流程收起来了，见 hooks/account 的 afterLogin）
  */
 export async function bindPersonalLedger(db: DB, localId: string, deps: BindDeps): Promise<string> {
   const remote = (await deps.listRemote()).find((l) => l.type === 'personal')
+  if (remote?.id !== localId && hasUserData(db, localId)) {
+    const t = table('transactions')
+    const n = db.select({ n: count() }).from(t).where(and(eq(t.ledgerId, localId), isNull(t.deletedAt))).get()?.n ?? 0
+    if ((await deps.choose(n)) === 'keep') localId = stashPersonal(db, 'anon')
+  }
   if (!remote) {
     const name = getLedger(db, localId)?.name ?? '我的账本'
     let id = localId
@@ -238,10 +371,9 @@ export async function bindPersonalLedger(db: DB, localId: string, deps: BindDeps
     upsertRemoteLedger(db, remote)
     return localId
   }
-  const choice = hasUserData(db, localId) ? await deps.choose() : 'overwrite'
-  if (choice === 'merge') rehomeLedger(db, localId, remote.id)
-  upsertRemoteLedger(db, remote) // 覆盖：先建好云端账本（数据随后同步下来），再删本机的
-  if (choice === 'overwrite') purgeLedger(db, localId)
+  if (hasUserData(db, localId)) rehomeLedger(db, localId, remote.id) // 放进去：并进云端的账本（rehomeLedger 会删掉本机原账本）
+  upsertRemoteLedger(db, remote) // 先建好云端账本（数据随后同步下来），再删本机的空账本
+  if (getLedger(db, localId)) purgeLedger(db, localId)
   return remote.id
 }
 

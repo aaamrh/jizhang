@@ -5,6 +5,7 @@ import * as categoryRepo from '../db/categoryRepo'
 import { db } from '../db/client'
 import * as dayRepo from '../db/dayRepo'
 import * as goalRepo from '../db/goalRepo'
+import * as loanRepo from '../db/loanRepo'
 import * as recurringRepo from '../db/recurringRepo'
 import { DomainError } from '../db/core'
 import { personalLedger } from '../db/ledgerRepo'
@@ -45,6 +46,28 @@ export const txnActions = {
   review: (id: string, r: Review | null) => txnRepo.setReview(db, id, r),
   pendingMonth: (start: string, end: string) => txnRepo.latestPendingMonth(db, ledger(), start, end),
   reviewList: (month: string) => txnRepo.reviewCandidates(db, ledger(), month),
+}
+
+/** 借还（docs/需求.md §2.3）：借出、借入、收回、还钱，按人记 */
+export const loanActions = {
+  record: (kind: loanRepo.LoanKind, v: loanRepo.LoanInput) => loanRepo.recordLoan(db, ledger(), kind, v, me()),
+  update: (id: string, v: loanRepo.LoanInput) => loanRepo.updateLoan(db, id, v),
+  /** 收回 / 还钱；比欠的多，多出来的记成利息，返回多出来的钱 */
+  settle: (kind: loanRepo.LoanKind, v: loanRepo.LoanInput) => loanRepo.settleLoan(db, ledger(), kind, v, me()),
+  outstanding: (kind: loanRepo.LoanKind, person: string) => loanRepo.outstanding(db, ledger(), kind, person),
+  /** 收不回来了（先确认）：这个人没收回的借出都算烂账，钱照样算支出 */
+  writeOff: async (person: string, cents: number) => {
+    if (!(await confirm('收不回来了？', `${person}没还的 ${formatYuan(cents)} 记成收不回来的钱。它本来就算在你的支出里，数不会变，只是不再算“能回来的”。以后收回来了还能改回去。`, '收不回来了', true))) return false
+    loanRepo.writeOff(db, ledger(), person, today())
+    return true
+  },
+  /** 不用还了（先确认）：我借这个人的、没还完的，今天起不用还，剩下的算收入 */
+  forgive: async (person: string, cents: number) => {
+    if (!(await confirm('不用还了？', `${person}说不用还了：剩下的 ${formatYuan(cents)} 今天算你的收入。以后要还了还能改回去。`, '不用还了'))) return false
+    loanRepo.forgive(db, ledger(), person, today())
+    return true
+  },
+  reopen: (id: string) => loanRepo.reopenLoan(db, id),
 }
 
 /** 周期记账：只在我的账本里；保存后马上把到日子的补记上 */
@@ -257,7 +280,8 @@ export function openTxnMenu(
     title: '这笔账',
     items: [
       { label: '编辑', onPress: go.edit },
-      { label: '再记一笔', onPress: go.copy },
+      // 借还不能“再记一笔同样的”：收回、还钱要按当时欠的分
+      ...(['lend', 'borrow', 'collect', 'repay'].includes(t.type) ? [] : [{ label: '再记一笔', onPress: go.copy }]),
       ...(t.type === 'expense' || t.type === 'income'
         ? [
             { label: '存为常记', onPress: go.toTemplate },

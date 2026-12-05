@@ -5,6 +5,9 @@ import { db, subscribeDb } from '../db/client'
 import { isDayCounted } from '../db/dayRepo'
 import { personalLedger } from '../db/ledgerRepo'
 import { reviewCandidates } from '../db/txnRepo'
+import { dueLoans } from '../db/loanRepo'
+import { dueReminderText } from '../utils/loan'
+import { formatYuan } from '../utils/money'
 import { useSettings } from '../store/settingsStore'
 import { nightlyKind } from '../utils/reminders'
 import { addDays, fromDateStr, monthOf, today } from '../utils/dates'
@@ -26,16 +29,28 @@ function plan() {
   // 这个月还有几笔弹性、享受的花销没看（只看我的账本）；桌面图标的红点也显示这个数
   const mine = personalLedger(db)
   const pending = mine ? reviewCandidates(db, mine.id, monthOf(day)).length : 0
-  return { s, day, counted, pending, sig: [day, counted, pending, s.reminderEnabled, s.reminderTime, s.weeklyEnabled, s.reviewEnabled].join('|') }
+  // 借还约定还款的日子（未来 30 天）：那天早上 9 点提醒一次，不管三种晚上的提醒开没开（用户自己约的日子）
+  const dues = mine ? dueLoans(db, mine.id, day, addDays(day, DAYS_AHEAD)) : []
+  return { s, day, counted, pending, dues, sig: [day, counted, pending, s.reminderEnabled, s.reminderTime, s.weeklyEnabled, s.reviewEnabled, JSON.stringify(dues)].join('|') }
 }
 
-async function apply({ s, day, counted, pending }: ReturnType<typeof plan>) {
+async function apply({ s, day, counted, pending, dues }: ReturnType<typeof plan>) {
   await Notifications.cancelAllScheduledNotificationsAsync()
   await Notifications.setBadgeCountAsync(s.reviewEnabled ? pending : 0).catch(() => false)
-  if (!s.reminderEnabled && !s.weeklyEnabled && !s.reviewEnabled) return
+  if (!s.reminderEnabled && !s.weeklyEnabled && !s.reviewEnabled && !dues.length) return
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync(CHANNEL, { name: '记账提醒', importance: Notifications.AndroidImportance.DEFAULT })
   }
+  for (const d of dues) {
+    const at = fromDateStr(d.dueOn)
+    at.setHours(9, 0, 0, 0)
+    if (at.getTime() <= Date.now()) continue
+    await Notifications.scheduleNotificationAsync({
+      content: { title: '账房 · 借还', body: dueReminderText(d.kind, d.person, formatYuan(d.cents)), data: { screen: 'Loans' } },
+      trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL },
+    })
+  }
+  if (!s.reminderEnabled && !s.weeklyEnabled && !s.reviewEnabled) return
   // 三种提醒共用一个时间，一晚最多一条（utils/reminders）。按具体日期排未来 30 天，每次打开、记账都会重排
   const [h, m] = s.reminderTime.split(':').map(Number)
   const BODY = {

@@ -8,7 +8,7 @@ import { hasTxnsInYear, weekReport, yearReport } from '../db/reportRepo'
 import { listLedgers, listMembers, myMember, personalLedger } from '../db/ledgerRepo'
 import { dailySpend, monthSummary, rangeSummary } from '../db/statsRepo'
 import { necessityOf, type Necessity } from '../utils/necessity'
-import { countAllTxns, countTxns, getTxn, listEntries, listMonthTxns, listTagTxns, type EntriesQuery, reviewCandidates, reviewedList, searchTxns } from '../db/txnRepo'
+import { countAllTxns, countTxns, getTxn, listEntries, listMonthTxns, listTagTxns, personTxns, type EntriesQuery, reviewCandidates, reviewedList, searchTxns } from '../db/txnRepo'
 import { allTagTotals, recentTags, tagTotalsIn } from '../db/tagRepo'
 import { getWallet, listWallets } from '../db/walletRepo'
 import { useAuth } from '../store/authStore'
@@ -20,10 +20,30 @@ import { useLive } from './useLive'
 import { listTemplates } from '../db/templateRepo'
 import { listGoals } from '../db/goalRepo'
 import { listRecurrings } from '../db/recurringRepo'
+import { listPeople, loanTotals } from '../db/loanRepo'
+import { stashedCount } from '../db/sync'
+import { dayTotals } from '../utils/dayTotals'
 
 const useLedgerId = () => useSettings((s) => s.currentLedgerId)
 
 export const useLedgers = () => useLive(() => listLedgers(db), [])
+/** 借还：按人列出往来（当前账本） */
+export const usePeople = () => {
+  const id = useLedgerId()
+  return useLive(() => listPeople(db, id), [id])
+}
+/** 借还：待收、待还合计 */
+export const useLoanTotals = () => {
+  const id = useLedgerId()
+  return useLive(() => loanTotals(db, id), [id])
+}
+/** 借还：和这个人的每一笔往来 */
+export const usePersonTxns = (person: string) => {
+  const id = useLedgerId()
+  return useLive(() => personTxns(db, id, person), [id, person])
+}
+/** 登录时选了“先收起来”的、登录前记的账有几笔（账号页可以再放进来或删掉） */
+export const useStashedAnonCount = () => useLive(() => stashedCount(db, 'anon'), [])
 
 export function useCurrentLedger() {
   const id = useLedgerId()
@@ -88,6 +108,8 @@ export interface DayGroup {
   label: string
   expenseCents: number
   incomeCents: number
+  /** 支出里能回来的（借出还没收回的） */
+  mayReturnCents: number
   items: TxnView[]
 }
 
@@ -100,13 +122,12 @@ export function useMonthView(month: string, excludeAssets: boolean) {
     for (const t of listMonthTxns(db, id, month)) {
       let g = groups.at(-1)
       if (!g || g.date !== t.date) {
-        g = { date: t.date, label: dayLabel(t.date), expenseCents: 0, incomeCents: 0, items: [] }
+        g = { date: t.date, label: dayLabel(t.date), expenseCents: 0, incomeCents: 0, mayReturnCents: 0, items: [] }
         groups.push(g)
       }
       g.items.push(t)
-      if (t.type === 'expense') g.expenseCents += t.amountCents
-      if (t.type === 'income') g.incomeCents += t.amountCents
     }
+    for (const g of groups) Object.assign(g, dayTotals(g.items)) // 退款冲减支出，和月合计同一口径
     return { summary, groups, reviewCount: reviewCandidates(db, id, month).length, txnTotal: countTxns(db, id) }
   }, [id, month, excludeAssets])
 }

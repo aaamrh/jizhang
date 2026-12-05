@@ -37,6 +37,8 @@ import GoalFulfillPage from '../pages/GoalFulfill'
 import SearchPage from '../pages/Search'
 import CalendarPage from '../pages/Calendar'
 import TagPage from '../pages/Tag'
+import LoansPage from '../pages/Loans'
+import LoanPersonPage from '../pages/LoanPerson'
 import TagsPage from '../pages/Tags'
 import StatsPage from '../pages/Stats'
 import VipPage from '../pages/Vip'
@@ -106,6 +108,8 @@ export function RootNavigator() {
         <Stack.Screen name="Calendar" component={CalendarPage} options={{ title: '记账日历' }} />
         <Stack.Screen name="Tag" component={TagPage} options={{ title: '标签' }} />
         <Stack.Screen name="Tags" component={TagsPage} options={{ title: '标签' }} />
+        <Stack.Screen name="Loans" component={LoansPage} options={{ title: '借还' }} />
+        <Stack.Screen name="LoanPerson" component={LoanPersonPage} options={{ title: '借还' }} />
         <Stack.Screen name="AssetDetail" component={AssetDetailPage} options={{ title: '家底' }} />
         <Stack.Screen name="AssetForm" component={AssetFormPage} options={{ title: '添置' }} />
         <Stack.Screen name="AssetSell" component={AssetSellPage} options={{ title: '卖出' }} />

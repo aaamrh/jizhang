@@ -10,6 +10,10 @@ export type SettingKey =
   | 'lastExportAt'
   | 'syncNudgeAt'
   | 'notifyNudgeAt' // 首页“通知没开”那行点 × 的时间，30 天内不再提
+  | 'clockOffset' // 手机时间比服务器慢多少毫秒（同步时校准，见 db/core 的 now）
+  | 'personalOwner' // 本机“我的账本”属于哪个账号（绑定过云端后记下用户 id）；换账号登录时据此不合并
+  | 'stashedLedgers' // 收起来的个人账本：{ 账号 id 或 'anon'（登录前记的）: 账本 id }
+  | 'syncFailed' // 服务器没收下的记录：{ "实体:id": 当时的 updatedAt }，改过之后再传（见 db/sync）
   | 'lastWalletExpense' // 上次记支出 / 收入用的钱袋，下次默认还用它
   | 'lastWalletIncome'
   | 'reminderEnabled'

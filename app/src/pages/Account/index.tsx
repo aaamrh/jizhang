@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useStashedAnonCount } from '../../hooks/data'
 import { Button } from '../../components/Button'
 import { confirm, confirmHold, showAlert } from '../../components/dialogs'
 import { ListRow } from '../../components/ListRow'
@@ -21,7 +22,8 @@ const vipDaysLeft = (until: string | null) => (until ? Math.max(0, Math.ceil((Da
 const timeLabel = (t: number) => new Date(t).toTimeString().slice(0, 5)
 
 export default function AccountPage({ navigation }: StackProps<'Account'>) {
-  const { user, syncConsent, syncing, lastSyncAt, syncError } = useAuth()
+  const { user, syncConsent, syncing, lastSyncAt, syncError, syncFailed } = useAuth()
+  const stashed = useStashedAnonCount()
   const [nickname, setNickname] = useState(user?.nickname ?? '')
   const [bindingPhone, setBindingPhone] = useState(false)
   const [apple, setApple] = useState(false)
@@ -107,6 +109,32 @@ export default function AccountPage({ navigation }: StackProps<'Account'>) {
       {syncConsent ? (
         <Section list title="云同步">
           <ListRow title="同步状态" subtitle={syncText} value="立即同步" onPress={() => void syncNow()} />
+          {/* 登录时选了“先收起来”的登录前的账：可以再放进来，或删掉 */}
+          {stashed > 0 ? (
+            <ListRow
+              title={`登录前记的 ${stashed} 笔账`}
+              subtitle="收在这台手机上，没放进这个账号"
+              onPress={() =>
+                showAlert(`登录前记的 ${stashed} 笔账`, '放进这个账号，换手机也能看到；不要了可以删掉。', [
+                  { text: '删掉', style: 'destructive', onPress: () => void accountActions.dropStash(stashed) },
+                  { text: '放进这个账号', onPress: () => void accountActions.putStash() },
+                ])
+              }
+            />
+          ) : null}
+          {/* 服务器没收下的几笔：不能显示成“已同步”，不然换手机才发现少了账 */}
+          {syncFailed > 0 ? (
+            <ListRow
+              title={`有 ${syncFailed} 笔没存到云端`}
+              subtitle="换手机会看不到这几笔，点这里看怎么办"
+              onPress={() =>
+                showAlert(
+                  `有 ${syncFailed} 笔没存到云端`,
+                  '这几笔还在这台手机上，没有丢。可能是备注太长，或者和别的账号的账撞了编号。把这几笔改一下（比如改短备注）会自动再传；还不行请联系我们。',
+                )
+              }
+            />
+          ) : null}
         </Section>
       ) : (
         <Section title="云同步">

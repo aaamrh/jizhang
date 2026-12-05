@@ -4,7 +4,7 @@ import { AppState } from 'react-native'
 import { sync as syncApi } from '../api/accountApi'
 import { db, subscribeDb } from '../db/client'
 import { getLedger, personalLedger } from '../db/ledgerRepo'
-import { hasDirty, runSync } from '../db/sync'
+import { hasDirty, personalOwner, runSync, setPersonalOwner, syncFailedCount } from '../db/sync'
 import { useAuth } from '../store/authStore'
 import { useSettings } from '../store/settingsStore'
 import { runRefresh } from '../utils/refresh'
@@ -40,7 +40,10 @@ export function syncNow(): Promise<void> {
         if (r.elderOn) useSettings.getState().setElderMode(true)
         fixCurrentLedger()
       } while (again)
-      useAuth.getState().setSyncStatus({ syncing: false, lastSyncAt: Date.now(), syncError: null })
+      useAuth.getState().setSyncStatus({ syncing: false, lastSyncAt: Date.now(), syncError: null, syncFailed: syncFailedCount(db) })
+      // 旧版本没记“我的账本属于谁”：同步成功、账本在云端，就是这个账号的
+      const me = useAuth.getState().user?.id
+      if (me && !personalOwner(db) && personalLedger(db)?.remote) setPersonalOwner(db, me)
       void uploadPendingPhotos() // 账本到了云端之后，补传本机照片
     } catch (e: any) {
       useAuth.getState().setSyncStatus({ syncing: false, syncError: e?.message ?? '网络不太好，稍后再试' })

@@ -3,6 +3,7 @@ import { Pressable, RefreshControl, ScrollView, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, { runOnJS } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { dayTotals, dayTotalsText } from '../../utils/dayTotals'
 import { turnOnNotifications, useNotifyOff } from '../../hooks/notifications'
 import { itemIn, itemLayout, itemOut } from '../../components/motion'
 import { ProgressBar } from '../../components/Bars'
@@ -25,6 +26,7 @@ import { accountActions } from '../../hooks/account'
 import {
   useBudgetStatus,
   useSyncNudge,
+  usePeople,
   useGoals,
   useLastYearReportHint,
   useFamilies,
@@ -114,6 +116,8 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
   const nudge = useSyncNudge()
   const snoozeNudge = useSettings((st) => st.snoozeSyncNudge)
   const notifyOff = useNotifyOff()
+  // 要还的人（借来的钱还没还完），首页靛青那一行
+  const owing = usePeople().filter((p) => p.payableCents > 0)
   const snoozeNotify = useSettings((st) => st.snoozeNotifyNudge)
   const openSync = async () => {
     if (nudge === 'login') return navigation.navigate('Login')
@@ -160,8 +164,7 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
     return groups
       .map((g) => {
         const items = g.items.filter((t) => recordedBy(t, who, members))
-        const sum = (type: string) => items.filter((t) => t.type === type).reduce((a, t) => a + t.amountCents, 0)
-        return { ...g, items, expenseCents: sum('expense'), incomeCents: sum('income') }
+        return { ...g, items, ...dayTotals(items) }
       })
       .filter((g) => g.items.length > 0)
   }, [familyView, who, groups, members])
@@ -251,6 +254,38 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
             </Txt>
           </Pressable>
         )}
+
+        {/* 支出里能回来的（借出还没收回的，海棠红）、要还的（借来的，靛青）：docs/需求.md §2.1。点开是借还页 */}
+        {!familyView && 'mayReturnCents' in summary && summary.mayReturnCents > 0 ? (
+          <Pressable accessibilityRole="button" onPress={() => navigation.navigate('Loans')} style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs }}>
+            <View style={{ width: space.xs, height: space.xs, borderRadius: radius.xs, backgroundColor: colors.back }} />
+            <Txt v="caption" style={{ flex: 1 }}>
+              支出里有 <Txt v="caption" color={expenseColor}>{formatYuan(summary.mayReturnCents)}</Txt> 能回来
+            </Txt>
+            <Txt v="caption" muted>
+              借还 ›
+            </Txt>
+          </Pressable>
+        ) : null}
+        {!familyView && owing.length ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => navigation.navigate('Loans')}
+            style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, backgroundColor: colors.oweBg, borderRadius: radius.sm, paddingHorizontal: space.sm, paddingVertical: space.xs }}
+          >
+            <Txt v="caption" color={colors.owe} numberOfLines={1} style={{ flex: 1 }}>
+              要还 {formatYuan(owing.reduce((a, p) => a + p.payableCents, 0))}　
+              {owing
+                .slice(0, 2)
+                .map((p) => `还给${p.person} ${formatPlain(p.payableCents)}`)
+                .join(' · ')}
+              {owing.length > 2 ? ' …' : ''}
+            </Txt>
+            <Txt v="caption" color={colors.owe}>
+              ›
+            </Txt>
+          </Pressable>
+        ) : null}
 
         {/* 连续记账（火苗）· 在攒的心愿（点开心愿）· 今天没花钱 */}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.xs, minHeight: size.buttonSm }}>
@@ -405,7 +440,7 @@ export default function HomePage({ navigation }: TabProps<'Home'>) {
             <Animated.View key={g.date} entering={itemIn} exiting={itemOut} layout={itemLayout}>
               <Section
                 list
-                title={`${g.label}${g.expenseCents > 0 ? `　支出 ${formatPlain(g.expenseCents)}` : ''}${g.incomeCents > 0 ? `　收入 ${formatPlain(g.incomeCents)}` : ''}`}
+                title={`${g.label}${dayTotalsText(g.expenseCents, g.incomeCents, g.mayReturnCents)}`}
               >
                 {g.items.map((t) => (
                   <Animated.View key={t.id} entering={itemIn} exiting={itemOut} layout={itemLayout}>

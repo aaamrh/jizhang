@@ -126,6 +126,7 @@ export default function MinePage({ navigation }: TabProps<'Mine'>) {
           <Shortcut glyph="steelyard" label="常记" onPress={() => navigation.navigate('Templates')} />
           <Shortcut glyph="cycle" label="定时记账" onPress={() => navigation.navigate('Recurrings')} />
           <Shortcut glyph="pouch" label="钱袋" onPress={() => navigation.navigate('Wallets')} />
+          <Shortcut glyph="iou" label="借还" onPress={() => navigation.navigate('Loans')} />
           <Shortcut glyph="lattice-window" label="分类" onPress={() => navigation.navigate('Categories')} />
           <Shortcut glyph="abacus" label="预算" onPress={() => navigation.navigate('Budget')} />
           <Shortcut glyph="thread-book" label="账本" onPress={() => navigation.navigate('Ledgers')} />

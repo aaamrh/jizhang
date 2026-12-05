@@ -12,11 +12,15 @@ import { deleteTxnFlow, openTxnMenu } from '../hooks/actions'
 import type { RootParams } from '../types/navigation'
 import { SwipeRow } from './SwipeRow'
 import { Txt } from './Txt'
+import { MarkTag } from './MarkTag'
+import { dueText, isLoanType, loanMark, loanTitle } from '../utils/loan'
+import { today } from '../utils/dates'
 
 const REVIEW_LABEL = { necessary: '必要', unnecessary: '非必要' } as const
 
 function title(t: TxnView) {
   if (t.note.trim()) return t.note.trim()
+  if (isLoanType(t.type)) return loanTitle(t.type, t.person)
   if (t.type === 'transfer') return `${t.walletName} → ${t.toWalletName ?? '已删除的钱袋'}`
   const name = t.categoryName ?? '未分类'
   return t.type === 'refund' ? `${name}退款` : name
@@ -53,21 +57,28 @@ export function TxnItem({
   who?: string
   onTag?: (name: string) => void
 }) {
-  const sign = t.type === 'expense' ? '-' : t.type === 'transfer' ? '' : '+'
+  const loan = isLoanType(t.type)
+  // 借出是花出去的钱（先算支出）；借入、收回、还钱只是挪地方，墨色不带符号
+  const sign = t.type === 'expense' || t.type === 'lend' ? '-' : t.type === 'transfer' || loan ? '' : '+'
   const review = t.review ? REVIEW_LABEL[t.review] : ''
-  const parts = [
+  const mark = loanMark(t)
+  const due = (t.type === 'lend' || t.type === 'borrow') && t.backState === 'pending' && t.dueOn ? dueText(t.dueOn, today()) : null
+  const parts = loan
+    ? [t.note.trim() && isLoanType(t.type) ? loanTitle(t.type, t.person) : null, t.walletName, due]
+    : [
     t.note.trim() ? (t.type === 'transfer' ? '转账' : t.categoryName) : null,
     t.type === 'transfer' ? (t.note.trim() ? `${t.walletName} → ${t.toWalletName ?? '已删除的钱袋'}` : '转账') : t.walletName,
     who,
     t.assetId ? '家底' : null,
     review ? `细算：${review}` : null,
-  ]
+      ]
   return (
     <ListRow
       title={title(t)}
       titleExtra={
-        t.tags?.length || t.photo || t.photoFileId || t.recurringId ? (
+        t.tags?.length || t.photo || t.photoFileId || t.recurringId || mark ? (
           <>
+            {mark ? <MarkTag label={mark.label} tone={mark.tone} /> : null}
             {t.recurringId ? <RetroGlyph name="cycle" color={colors.ink2} px={iconSize.inline} /> : null}
             {t.photo || t.photoFileId ? <RetroGlyph name="camera" color={colors.ink2} px={iconSize.inline} /> : null}
             {t.tags?.length ? <TagChips tags={t.tags} onTag={onTag} /> : null}
@@ -81,12 +92,14 @@ export function TxnItem({
       leading={
         t.categoryIcon ? (
           <CategoryIcon icon={t.categoryIcon} color={t.categoryColor} />
+        ) : loan ? (
+          <FeatureIcon name="iou" color={t.type === 'borrow' || t.type === 'repay' ? colors.owe : colors.back} />
         ) : (
           <FeatureIcon name="pouch" color={colors.ink2} />
         )
       }
       value={
-        <Txt serif color={t.type === 'transfer' ? colors.ink2 : t.type === 'expense' ? expenseColor : incomeColor}>
+        <Txt serif color={t.type === 'transfer' || (loan && t.type !== 'lend') ? colors.ink2 : t.type === 'expense' || t.type === 'lend' ? expenseColor : incomeColor}>
           {sign}
           {formatPlain(t.amountCents)}
         </Txt>

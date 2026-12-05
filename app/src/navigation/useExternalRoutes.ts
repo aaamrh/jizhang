@@ -24,8 +24,9 @@ function openUrl(url: string | null | undefined) {
 
 function openNotification(r: Notifications.NotificationResponse | null) {
   const screen = r?.notification.request.content.data?.screen
-  if (screen !== WEEKLY_SCREEN && screen !== REVIEW_SCREEN) return
+  if (screen !== WEEKLY_SCREEN && screen !== REVIEW_SCREEN && screen !== 'Loans') return
   Notifications.clearLastNotificationResponse()
+  if (screen === 'Loans') return whenReady(() => navigationRef.navigate('Loans')) // 约定还款那天的提醒
   if (screen === REVIEW_SCREEN) return whenReady(() => navigationRef.navigate('Review', { month: monthOf(today()) }))
   whenReady(() => navigationRef.navigate('Tabs', { screen: 'Stats', params: { week: today() } }))
 }

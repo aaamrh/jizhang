@@ -16,6 +16,7 @@ import m0011 from './0011_perpetual_kitty_pryde.sql';
 import m0012 from './0012_crazy_millenium_guard.sql';
 import m0013 from './0013_broken_diamondback.sql';
 import m0014 from './0014_wise_magdalene.sql';
+import m0015 from './0015_acoustic_misty_knight.sql';
 
   export default {
     journal,
@@ -34,7 +35,8 @@ m0010,
 m0011,
 m0012,
 m0013,
-m0014
+m0014,
+m0015
     }
   }
   

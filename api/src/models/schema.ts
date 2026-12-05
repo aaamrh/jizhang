@@ -115,6 +115,7 @@ export const syncRecords = pgTable(
 export const products = pgTable('products', {
   id: text('id').primaryKey(), // 'month' | 'year' | 'three_year' | 'year_auto' | 'noads_month' | 'noads_year'
   tier: text('tier').notNull().default('vip'), // 'vip' 大掌柜 | 'noads' 免广告
+  autoRenew: boolean('auto_renew').notNull().default(false), // 自动续费（iOS 连续包年）：界面上单独写清续费价格和取消方法，默认不选它
   name: text('name').notNull(),
   days: integer('days').notNull(),
   priceCents: integer('price_cents').notNull(), // 原价

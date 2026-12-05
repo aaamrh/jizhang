@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react'
+import { setClockOffset } from '../db/core'
+import { getSetting } from '../db/settingsRepo'
 import { Platform } from 'react-native'
 import { checkVersion, pingDevice } from '../api/appApi'
 import { db, useDbMigrations } from '../db/client'
@@ -20,6 +22,7 @@ export function useBootstrap() {
 
   useEffect(() => {
     if (!success) return
+    setClockOffset(Number(getSetting(db, 'clockOffset') ?? 0)) // 上次同步校准过的时间差，没网时记账也按它
     const personal = ensurePersonalLedger(db)
     migrateLegacyIcons(db) // 旧版本的 Lucide 分类图标 → 复古图标
     migrateLegacyReviews(db) // 旧版本的 值/一般/悔/跳过 → 必要/非必要/没复盘

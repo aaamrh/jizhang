@@ -19,9 +19,13 @@ export function registerVipController(app: FastifyInstance, biz: Biz) {
 
   app.post('/api/orders', auth, async (req) => {
     const body = z
-      .object({ productId: z.string().min(1).max(32), channel: z.enum(['wechat', 'alipay', 'apple', 'mock']) })
+      .object({
+        productId: z.string().min(1).max(32),
+        channel: z.enum(['wechat', 'alipay', 'apple', 'mock']),
+        expectedPriceCents: z.number().int().nonnegative().optional(), // 页面上看到的价格，和服务器算的不一样就 409
+      })
       .parse(req.body)
-    return biz.vip.createOrder(me(req), body.productId, body.channel)
+    return biz.vip.createOrder(me(req), body.productId, body.channel, body.expectedPriceCents)
   })
 
   app.get('/api/orders/:id', auth, async (req) => biz.vip.getOrder(me(req).id, orderParams.parse(req.params).id))

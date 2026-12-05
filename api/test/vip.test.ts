@@ -75,6 +75,23 @@ describe('订单', () => {
     expect((await t.call('GET', '/api/vip/products?platform=android', undefined, u.token)).body.find((x: any) => x.id === 'year').priceCents).toBe(4500) // 付过费，不再是新人价 ¥28
   })
 
+  it('再点一次开通：接着用 2 小时内没付的那张单，不重复下单；页面价格和现在不一样 → 409', async () => {
+    const u = await t.newUser()
+    const a = (await t.call('POST', '/api/orders', { productId: 'month', channel: 'mock', expectedPriceCents: 800 }, u.token)).body
+    const b = (await t.call('POST', '/api/orders', { productId: 'month', channel: 'mock', expectedPriceCents: 800 }, u.token)).body
+    expect(b.orderId).toBe(a.orderId)
+    const r = await t.call('POST', '/api/orders', { productId: 'month', channel: 'mock', expectedPriceCents: 500 }, u.token)
+    expect(r.status).toBe(409)
+    expect(r.body.error).toBe('price_changed')
+  })
+
+  it('iOS 连续包年标成自动续费，排在后面', async () => {
+    const ios = (await t.call('GET', '/api/vip/products?platform=ios')).body
+    const auto = ios.find((x: any) => x.id === 'year_auto')
+    expect(auto.autoRenew).toBe(true)
+    expect(ios.filter((x: any) => x.tier === 'vip').map((x: any) => x.id)).toEqual(['month', 'year', 'three_year', 'year_auto'])
+  })
+
   it('真实渠道未开通 → 501；别人的订单 404；下架的方案 404', async () => {
     const u = await t.newUser()
     expect((await t.call('POST', '/api/orders', { productId: 'year', channel: 'wechat' }, u.token)).status).toBe(501)

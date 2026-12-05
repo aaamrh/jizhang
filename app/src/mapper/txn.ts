@@ -1,12 +1,13 @@
 import type { TxnRow } from '../db/schema'
-import type { Tier, Txn, TxnType, TxnView } from '../types/domain'
+import type { BackState, Tier, Txn, TxnType, TxnView } from '../types/domain'
 import { COLOR_KEYS, parseIcon } from '../utils/iconCatalog'
 import { TIERS } from './category'
 import { legacyReview } from '../utils/necessity'
 import { oneOf, oneOfOrNull } from './narrow'
 import { parseTags } from '../utils/tags'
 
-const TYPES: TxnType[] = ['expense', 'income', 'transfer', 'refund']
+const TYPES: TxnType[] = ['expense', 'income', 'transfer', 'refund', 'lend', 'borrow', 'collect', 'repay']
+const BACK_STATES: BackState[] = ['pending', 'done', 'lost', 'forgiven']
 
 export function toTxn(r: TxnRow): Txn {
   return {
@@ -28,6 +29,11 @@ export function toTxn(r: TxnRow): Txn {
     photo: r.photo,
     photoFileId: r.photoFileId,
     photoCachedFor: r.photoCachedFor,
+    person: r.person ?? null,
+    dueOn: r.dueOn ?? null,
+    backCents: r.backCents ?? 0,
+    backState: oneOfOrNull<BackState>(r.backState, BACK_STATES),
+    backOn: r.backOn ?? null,
     createdAt: r.createdAt,
   }
 }

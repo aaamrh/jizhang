@@ -13,7 +13,7 @@ import { BookCover } from './BookCover'
 import { Button } from './Button'
 import { MemberAvatar } from './MemberAvatar'
 import { Plaque } from './Plaque'
-import { defaultPlan, PlanCards } from './PlanCards'
+import { AutoRenewNote, defaultPlan, PlanCards } from './PlanCards'
 import { Sheet } from './Sheet'
 import { Txt } from './Txt'
 
@@ -41,7 +41,7 @@ export function VipSheet() {
     requestAnimationFrame(() => pager.current?.scrollTo({ x: i * pageW, animated: false }))
     loadProducts()
       .then((ps) => {
-        const shown = ps.filter((p) => (p.tier ?? 'vip') === 'vip').slice(0, 3) // 抽屉只卖大掌柜
+        const shown = ps.filter((p) => (p.tier ?? 'vip') === 'vip') // 抽屉只卖大掌柜
         setProducts(shown)
         setPick((cur) => (cur && shown.some((p) => p.id === cur) ? cur : defaultPlan(shown)))
       })
@@ -61,9 +61,10 @@ export function VipSheet() {
     }
     if (!chosen || busy) return
     setBusy(true)
-    const ok = await buyVip(chosen.id)
+    const st = await buyVip(chosen)
     setBusy(false)
-    if (ok && useAuth.getState().user?.isVip) {
+    if (!st) loadProducts().then((ps) => setProducts(ps.filter((p) => (p.tier ?? 'vip') === 'vip'))).catch(() => {}) // 价格可能刚变了
+    if (st === 'paid' && useAuth.getState().user?.isVip) {
       hide()
       useUi.getState().showToast(`已开通${VIP_NAME}`)
     }
@@ -123,6 +124,7 @@ export function VipSheet() {
         ) : null}
 
         <View style={{ paddingHorizontal: GUTTER, gap: space.xs }}>
+          {chosen?.autoRenew ? <AutoRenewNote p={chosen} /> : null}
           <Button
             title={user ? `开通${VIP_NAME}${chosen ? ` ${formatYuan(chosen.priceCents)}` : ''}` : `登录后开通${VIP_NAME}`}
             variant="primary"

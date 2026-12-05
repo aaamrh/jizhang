@@ -13,6 +13,7 @@ export function listLedgers(db: DB) {
     .from(ledgers)
     .orderBy(asc(ledgers.createdAt))
     .all()
+    .filter((r) => r.type !== 'stash') // 换账号时收起来的个人账本：不显示、不同步（见 db/sync 的 stashPersonal）
     .map(toLedger)
     .sort((a, b) => order[a.type] - order[b.type])
 }

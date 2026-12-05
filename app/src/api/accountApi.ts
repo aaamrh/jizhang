@@ -28,7 +28,8 @@ export const sync = (body: SyncRequest) => request<SyncResponse>('/api/sync', { 
 
 // ── 会员 ──
 export const products = (platform: 'ios' | 'android') => request<Product[]>(`/api/vip/products?platform=${platform}`)
-export const createOrder = (productId: string, channel: PayChannel) =>
-  request<{ orderId: string; amountCents: number; status: Order['status'] }>('/api/orders', { method: 'POST', body: { productId, channel } })
+/** expectedPriceCents：页面上给用户看的价格；服务器算出来不一样就返回 409（price_changed），不下单 */
+export const createOrder = (productId: string, channel: PayChannel, expectedPriceCents: number) =>
+  request<{ orderId: string; amountCents: number; status: Order['status'] }>('/api/orders', { method: 'POST', body: { productId, channel, expectedPriceCents } })
 export const getOrder = (id: string) => request<Order>(`/api/orders/${id}`)
 export const mockPay = (id: string) => request<Order>(`/api/orders/${id}/mock-pay`, { method: 'POST' })

@@ -28,6 +28,11 @@ export const colors = {
   white: '#FFFFFF',
   black: '#000000', // 看大图的底
   overlay: 'rgba(43,33,24,0.36)',
+  // 一笔钱的身份标记（docs/需求.md §2.1）：只用在小标、图表里那一段、左边竖条上，金额数字照旧红绿
+  back: '#E0607A', // 海棠红：可能回来的支出（借出、待报销）
+  backBg: '#FCE6EA',
+  owe: '#2D6DB5', // 靛青：借来的、要还的（借入、花呗信用卡待还）
+  oweBg: '#E3EEFA',
 }
 
 /**

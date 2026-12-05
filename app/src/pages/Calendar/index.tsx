@@ -11,6 +11,7 @@ import { useMonthView } from '../../hooks/data'
 import { colors, expenseColor, GUTTER, incomeColor, radius, space } from '../../theme'
 import type { StackProps } from '../../types/navigation'
 import { addDays, dayLabel, monthOf, shiftMonth, today } from '../../utils/dates'
+import { dayTotalsText } from '../../utils/dayTotals'
 import { formatPlain } from '../../utils/money'
 
 const WEEK = ['一', '二', '三', '四', '五', '六', '日']
@@ -69,7 +70,7 @@ export default function CalendarPage({ navigation }: StackProps<'Calendar'>) {
                 key={d}
                 accessibilityRole="button"
                 accessibilityState={{ selected: on, disabled: future }}
-                accessibilityLabel={`${dayLabel(d)}${g?.expenseCents ? `，支出 ${formatPlain(g.expenseCents)}` : ''}`}
+                accessibilityLabel={`${dayLabel(d)}${g ? dayTotalsText(g.expenseCents, g.incomeCents, g.mayReturnCents) : ''}`}
                 disabled={future}
                 onPress={() => setPicked(d)}
                 style={{ width: cell - space.xxs, height: cell, alignItems: 'center', justifyContent: 'center', borderRadius: radius.sm }}
@@ -80,8 +81,9 @@ export default function CalendarPage({ navigation }: StackProps<'Calendar'>) {
                   {Number(d.slice(8))}
                 </Txt>
                 {/* 没账的日子也占着这一行，格子高度不跳 */}
-                <Txt v="caption" numberOfLines={1} color={g?.expenseCents ? expenseColor : incomeColor} style={{ opacity: g && (g.expenseCents || g.incomeCents) ? 1 : 0 }}>
-                  {g?.expenseCents ? formatPlain(g.expenseCents) : g?.incomeCents ? `+${formatPlain(g.incomeCents)}` : '0'}
+                {/* 花了钱写红字金额；当天退回的比花的多写绿字“退 30”；只有收入写绿字“+100” */}
+                <Txt v="caption" numberOfLines={1} color={g && g.expenseCents > 0 ? expenseColor : incomeColor} style={{ opacity: g && (g.expenseCents || g.incomeCents) ? 1 : 0 }}>
+                  {!g ? '0' : g.expenseCents > 0 ? formatPlain(g.expenseCents) : g.expenseCents < 0 ? `退${formatPlain(-g.expenseCents)}` : g.incomeCents ? `+${formatPlain(g.incomeCents)}` : '0'}
                 </Txt>
               </Pressable>
             )
@@ -91,7 +93,7 @@ export default function CalendarPage({ navigation }: StackProps<'Calendar'>) {
 
       <Section
         list
-        title={`${dayLabel(picked)}${day?.expenseCents ? `　支出 ${formatPlain(day.expenseCents)}` : ''}${day?.incomeCents ? `　收入 ${formatPlain(day.incomeCents)}` : ''}`}
+        title={`${dayLabel(picked)}${day ? dayTotalsText(day.expenseCents, day.incomeCents, day.mayReturnCents) : ''}`}
       >
         {day?.items.length ? day.items.map((t) => <TxnRow key={t.id} t={t} navigation={navigation} />) : null}
       </Section>

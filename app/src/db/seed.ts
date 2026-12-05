@@ -97,6 +97,20 @@ export function seedLedger(db: DB, ledgerId: string, type: LedgerType) {
   })
 }
 
+/**
+ * 借还里收回的、还的比借的多：多出来的记成“利息”（收入或支出）。这个分类用到才建（id 按账本算死，几台手机建的是同一个）；
+ * 被删过、藏起来过就恢复。返回分类 id
+ */
+export function ensureInterestCategory(db: DB, ledgerId: string, type: 'expense' | 'income'): string {
+  const def: Def = type === 'expense' ? ['expense.interest', '利息', 'coin', 'mo', 'need'] : ['income.interest', '利息', 'coin', 'songlv']
+  const row = catRow(ledgerId, def, type, 98)
+  db.insert(categories)
+    .values(row)
+    .onConflictDoUpdate({ target: categories.id, set: { deletedAt: null, hidden: false, ...touched() } })
+    .run()
+  return row.id
+}
+
 /** “变卖”是系统分类，导入的旧文件里可能没有，缺了就补上（被删过就恢复） */
 export function ensureSaleCategory(db: DB, ledgerId: string) {
   const has = db.select({ id: categories.id }).from(categories).where(and(inLedger(categories, ledgerId), eq(categories.key, SALE_KEY))).get()

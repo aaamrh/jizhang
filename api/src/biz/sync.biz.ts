@@ -7,6 +7,8 @@ export type Entity = (typeof ENTITIES)[number]
 export const MAX_PUSH = 500
 const MAX_PULL = 1000
 const MAX_DATA_BYTES = 16 * 1024
+/** 客户端时间比服务器快多少以内算正常（网络延迟、手机时间微差） */
+const CLOCK_SLACK_MS = 60_000
 
 export type InRecord = { id: string; ledgerId: string; updatedAt: number; deletedAt: number | null; data: Record<string, unknown> }
 export type SyncRequest = { cursors: Record<string, number>; changes: Partial<Record<Entity, InRecord[]>> }
@@ -55,12 +57,18 @@ export function createSyncBiz<L extends { id: string }>(models: Models, listLedg
       const allowed = new Set(ledgers.map((l) => l.id))
       const rejected: Rejected[] = []
       const byLedger = new Map<string, { entity: Entity; rec: InRecord }[]>()
+      // 手机时间比服务器快的，改动时间压到现在：不然这台手机改过的记录，别的设备以后再也改不动
+      const serverNow = Date.now()
+      const clamp = (t: number) => (t > serverNow + CLOCK_SLACK_MS ? serverNow : t)
 
       for (const entity of ENTITIES) {
         for (const rec of req.changes[entity] ?? []) {
           if (!allowed.has(rec.ledgerId)) rejected.push({ entity, id: rec.id, reason: 'forbidden' })
           else if (JSON.stringify(rec.data).length > MAX_DATA_BYTES) rejected.push({ entity, id: rec.id, reason: 'invalid' })
-          else byLedger.set(rec.ledgerId, [...(byLedger.get(rec.ledgerId) ?? []), { entity, rec }])
+          else {
+            const fixed = { ...rec, updatedAt: clamp(rec.updatedAt), deletedAt: rec.deletedAt == null ? null : clamp(rec.deletedAt) }
+            byLedger.set(rec.ledgerId, [...(byLedger.get(rec.ledgerId) ?? []), { entity, rec: fixed }])
+          }
         }
       }
 
@@ -94,7 +102,8 @@ export function createSyncBiz<L extends { id: string }>(models: Models, listLedg
         ReturnType<typeof outDto>[]
       >
       for (const row of out.values()) changes[row.entity as Entity].push(outDto(row))
-      return { ledgers, changes, cursors, hasMore, rejected }
+      // serverTime：客户端据此校准自己的钟，以后的改动时间按服务器的钟记
+      return { ledgers, changes, cursors, hasMore, rejected, serverTime: Date.now() }
     },
   }
 }

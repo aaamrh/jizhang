@@ -25,7 +25,7 @@ const pad = (n: number) => String(n).padStart(2, '0')
 export function yearReport(db: DB, ledgerId: string, year: number, now = today(), filter: Necessity | 'all' = 'all'): YearReport {
   const y = String(year)
   const months = Array.from({ length: 12 }, (_, i) => {
-    const s = monthSummary(db, ledgerId, `${y}-${pad(i + 1)}`, true) // 和盘账一样不含家底
+    const s = monthSummary(db, ledgerId, `${y}-${pad(i + 1)}`) // 和盘账一样含家底
     return { month: s.month, incomeCents: s.incomeCents, expenseCents: s.expenseCents }
   })
 
@@ -39,7 +39,7 @@ export function yearReport(db: DB, ledgerId: string, year: number, now = today()
   const days = [...new Set(recordedDays(db))].filter((d) => d.startsWith(`${y}-`) && d <= now)
   return {
     year,
-    summary: rangeSummary(db, ledgerId, `${y}-01-01`, `${year + 1}-01-01`, true, filter),
+    summary: rangeSummary(db, ledgerId, `${y}-01-01`, `${year + 1}-01-01`, false, filter),
     months,
     assetsAdded: added.length,
     bestAsset,

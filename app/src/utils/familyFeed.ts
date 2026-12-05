@@ -37,12 +37,13 @@ export function feedSummary(items: FeedItem[]) {
 
 /** 按天分组，新的在前；每组的支出、收入合计（退款冲减支出） */
 export function feedByDay<T extends FeedItem>(items: T[], now = today()) {
-  const groups: { date: string; label: string; expenseCents: number; incomeCents: number; items: T[] }[] = []
+  // mayReturnCents：家庭账本里借还不汇进来（借出暂按 0），留着和自己的流水同一个形状
+  const groups: { date: string; label: string; expenseCents: number; incomeCents: number; mayReturnCents: number; items: T[] }[] = []
   const sorted = [...items].sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt)
   for (const t of sorted) {
     let g = groups[groups.length - 1]
     if (!g || g.date !== t.date) {
-      g = { date: t.date, label: dayLabel(t.date, now), expenseCents: 0, incomeCents: 0, items: [] }
+      g = { date: t.date, label: dayLabel(t.date, now), expenseCents: 0, incomeCents: 0, mayReturnCents: 0, items: [] }
       groups.push(g)
     }
     g.items.push(t)

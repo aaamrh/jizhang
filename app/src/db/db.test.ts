@@ -103,7 +103,7 @@ describe('钱袋余额', () => {
 })
 
 describe('月度统计', () => {
-  it('盘账不含家当：支出、分类只算日常花销，买家当另算，结余照样扣掉；收入按分类；最大的一笔不算家当', () => {
+  it('不含家底的口径（excludeAssets）：支出、分类只算日常花销，买家底另算，结余照样扣掉；收入按分类；最大的一笔含家底（盘账 2026-12-03 起含家底）', () => {
     createTxn(db, L, tx({ type: 'income', amountCents: 800_000, categoryId: C['工资']! }))
     createTxn(db, L, tx({ type: 'income', amountCents: 50_000, categoryId: C['红包礼金']! }))
     expense('外出就餐', 30_000)
@@ -117,7 +117,7 @@ describe('月度统计', () => {
     ])
     // 流水（含家当）：结余一样，支出含手机
     expect(monthSummary(db, L, '2026-11')).toMatchObject({ expenseCents: 630_000, balanceCents: 220_000 })
-    expect(largestExpenseId(db, L, '2026-11-01', '2026-12-01')).not.toBe(phone)
+    expect(largestExpenseId(db, L, '2026-11-01', '2026-12-01')).toBe(phone) // 买手机也是花钱：最大的一笔就是它
   })
 
   it('退款冲减对应分类；转账不计收支；分档占比', () => {

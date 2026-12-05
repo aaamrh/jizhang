@@ -5,6 +5,10 @@ import type { Tier } from '../models/user.model.js'
 import { AppError } from '../utils/errors.js'
 
 const NEW_USER_DAYS = 7
+/** 多久之内的未付订单可以接着用（再点一次开通不新建订单） */
+const REUSE_PENDING_MS = 2 * 3600_000
+/** 分 → 元的显示：4500 → '45'，3850 → '38.5' */
+const yuan = (cents: number) => String(cents / 100)
 export type Channel = 'wechat' | 'alipay' | 'apple' | 'mock'
 export type Platform = 'ios' | 'android'
 
@@ -66,6 +70,7 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
           return {
             id: p.id,
             tier: p.tier,
+            autoRenew: p.autoRenew,
             name: p.name,
             days: p.days,
             priceCents,
@@ -76,7 +81,12 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
         })
     },
 
-    async createOrder(user: User, productId: string, channel: Channel) {
+    /**
+     * 下单。expectedPriceCents 是用户在页面上看到的价格：和现在算出来的不一样（活动、新人价刚好过期）就不下单，让用户重新确认。
+     * 同一方案、同一渠道 2 小时内还有没付的单、金额也没变，就接着用那张，不再新建：
+     * 付完钱网络断了、用户再点一次，不会变成两张单、付两次钱
+     */
+    async createOrder(user: User, productId: string, channel: Channel, expectedPriceCents?: number) {
       const p = await models.vip.findProduct(productId)
       if (!p || !p.active) throw new AppError(404, 'not_found', '这个方案已下架')
       if (channel !== 'mock' || !opts.mockPay) {
@@ -84,6 +94,14 @@ export function createVipBiz(models: Models, opts: { mockPay: boolean }) {
         throw new AppError(501, 'not_configured', '支付暂未开通')
       }
       const { priceCents } = priceOf(p, user, await models.vip.hasPaid(user.id))
+      if (expectedPriceCents != null && expectedPriceCents !== priceCents) {
+        throw new AppError(409, 'price_changed', `价格有变化，现在是 ¥${yuan(priceCents)}，请再确认一次`)
+      }
+      const pending = await models.vip.findPendingOrder(user.id, productId, channel, new Date(Date.now() - REUSE_PENDING_MS))
+      if (pending && pending.amountCents === priceCents) {
+        return { orderId: pending.id, amountCents: pending.amountCents, status: pending.status, payParams: null }
+      }
+      if (pending) await models.vip.closeOrder(pending.id)
       const o = await models.vip.insertOrder({ userId: user.id, productId, channel, amountCents: priceCents, days: p.days })
       return { orderId: o.id, amountCents: o.amountCents, status: o.status, payParams: null }
     },

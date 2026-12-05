@@ -76,7 +76,7 @@ export const transactions = sqliteTable(
   'transactions',
   {
     ...syncCols(),
-    type: text('type').notNull(), // expense | income | transfer | refund
+    type: text('type').notNull(), // expense | income | transfer | refund | lend 借出 | borrow 借入 | collect 收回 | repay 还钱（借还见 db/loanRepo）
     amountCents: integer('amount_cents').notNull(),
     categoryId: text('category_id'), // 转账没有
     walletId: text('wallet_id').notNull(), // 转账时是转出钱袋
@@ -93,6 +93,16 @@ export const transactions = sqliteTable(
     photo: text('photo'),
     photoFileId: text('photo_file_id'),
     photoCachedFor: text('photo_cached_for'),
+    // ── 借还（docs/需求.md §2.3）──
+    person: text('person'), // 对方是谁：借出、借入、收回、还钱才有
+    dueOn: text('due_on'), // 约定哪天还：借出、借入可选
+    // 回来了多少：借出＝收回的、借入＝还了的（报销以后也用它记报回的）。借出算支出时按 金额 − backCents 算（回来的从原来那天减掉）
+    backCents: integer('back_cents').notNull().default(0),
+    // 借出、借入的状态：pending 没了结 | done 了结 | lost 收不回来（烂账，只改状态，钱照样算支出）| forgiven 对方说不用还了（剩下的那天算收入）
+    backState: text('back_state'),
+    backOn: text('back_on'), // 状态定下来那天（不用还了：这天算收入）
+    // 收回、还钱分到了哪几笔借出 / 借入：[{ id, cents }]（JSON），删掉这笔时按它退回去
+    links: text('links'),
     createdAt: integer('created_at').notNull(),
   },
   (t) => [

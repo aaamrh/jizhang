@@ -78,6 +78,11 @@ export function feedToView(t: FeedItem, ledgerId: string): TxnView {
     photo: null, // 家庭账本里不显示照片
     photoFileId: null,
     photoCachedFor: null,
+    person: null, // 家庭账本里只汇支出、收入、退款，借还不汇进来（借出按支出汇，对方是谁不显示）
+    dueOn: null,
+    backCents: 0,
+    backState: null,
+    backOn: null,
     createdAt: t.createdAt,
     categoryName: t.category?.name ?? null,
     categoryIcon: t.category ? parseIcon(t.category.icon, t.category.name) : null,

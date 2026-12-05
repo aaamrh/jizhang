@@ -16,8 +16,9 @@ export const MAX_MEMBERS = 10
 const INVITE_DAYS = 7
 
 /** 汇进家庭账本的账目类型；转账是自己钱袋之间挪钱，不算 */
-const FEED_TYPES = ['expense', 'income', 'refund'] as const
-type FeedType = (typeof FEED_TYPES)[number]
+// lend 借出：先算支出（docs/需求.md §2.3），汇进家庭账本时按支出算、减掉已收回的；借入、收回、还钱不汇
+const FEED_TYPES = ['expense', 'income', 'refund', 'lend'] as const
+type FeedType = Exclude<(typeof FEED_TYPES)[number], 'lend'>
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const notFound = () => new AppError(404, 'not_found', '账本不存在或你已不在其中')
@@ -295,12 +296,14 @@ export function createLedgerBiz(models: Models, publicUrl: string, purgeFiles: (
       const items = picked.map(({ r, date, author }) => {
         const d = r.data
         const c = cats.get(str(d.categoryId))
+        const amount = typeof d.amountCents === 'number' ? d.amountCents : 0
+        const lend = d.type === 'lend'
         return {
           id: r.id,
           date,
-          type: d.type as FeedType,
-          amountCents: typeof d.amountCents === 'number' ? d.amountCents : 0,
-          note: str(d.note),
+          type: (lend ? 'expense' : d.type) as FeedType,
+          amountCents: lend ? Math.max(0, amount - (typeof d.backCents === 'number' ? d.backCents : 0)) : amount,
+          note: lend ? '借出' : str(d.note), // 借给谁不给家人看
           review: strOrNull(d.review),
           createdAt: typeof d.createdAt === 'number' ? d.createdAt : r.updatedAt,
           userId: author,

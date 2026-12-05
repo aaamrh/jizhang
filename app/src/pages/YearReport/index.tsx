@@ -25,10 +25,10 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
   const yStart = `${year}-01-01`
   const yEnd = `${year + 1}-01-01`
   const open = (label: string, categoryId: string | null, necessity: Necessity | 'all') =>
-    setSheet({ label, period: `${year}年`, start: yStart, end: yEnd, categoryId, necessity, excludeAssets: true })
+    setSheet({ label, period: `${year}年`, start: yStart, end: yEnd, categoryId, necessity, excludeAssets: false })
   const openMonth = (m: string) => {
     const next = Number(m.slice(5)) === 12 ? `${year + 1}-01-01` : `${year}-${String(Number(m.slice(5)) + 1).padStart(2, '0')}-01`
-    setSheet({ label: `${Number(m.slice(5))}月`, period: `${year}年`, start: `${m}-01`, end: next, categoryId: null, necessity: filter, excludeAssets: true })
+    setSheet({ label: `${Number(m.slice(5))}月`, period: `${year}年`, start: `${m}-01`, end: next, categoryId: null, necessity: filter, excludeAssets: false })
   }
   const { summary } = r
   const top = summary.categories.slice(0, 5)
@@ -50,10 +50,10 @@ export default function YearReportPage({ route }: StackProps<'YearReport'>) {
               <Stat label="收入" value={formatPlain(summary.incomeCents)} v="title" color={incomeColor} />
               <Stat label="结余" value={formatSigned(summary.balanceCents)} v="title" color={amountColor(summary.balanceCents)} />
             </View>
-            {/* 和盘账一个口径：支出不含家底，另说一句 */}
+            {/* 和盘账一个口径：支出含家底，另说一句其中多少是家底 */}
             {summary.assetCents > 0 ? (
               <Txt v="caption" muted center>
-                另添家底 <Txt v="caption" color={amountColor(-summary.assetCents)}>{formatYuan(summary.assetCents)}</Txt>
+                其中家底 <Txt v="caption" color={amountColor(-summary.assetCents)}>{formatYuan(summary.assetCents)}</Txt>
               </Txt>
             ) : null}
           </Section>

@@ -21,7 +21,10 @@ import { Section } from '../../components/Section'
 import { TagSheet } from '../../components/TagSheet'
 import { TemplateStrip } from '../../components/TemplateStrip'
 import { Txt } from '../../components/Txt'
-import { budgetAlertAfterSave, deleteTemplateFlow, deleteTxnFlow, recordTemplateNow, recurringActions, templateActions, tipAfterSave, txnActions, walletActions } from '../../hooks/actions'
+import { budgetAlertAfterSave, deleteTemplateFlow, deleteTxnFlow, loanActions, recordTemplateNow, recurringActions, templateActions, tipAfterSave, txnActions, walletActions } from '../../hooks/actions'
+import { LoanFields, type LoanAct } from '../../components/LoanFields'
+import { FeatureIcon } from '../../components/Icon'
+import { isLoanType, loanTitle } from '../../utils/loan'
 import { useAsset, useCategories, useTemplates, useTxn, useWallets } from '../../hooks/data'
 import { discardPhoto, pickPhoto, saveTxnPhoto, usePhoto } from '../../hooks/photo'
 import { useUi } from '../../store/uiStore'
@@ -35,11 +38,12 @@ import { centsToInput, formatPlain, formatYuan } from '../../utils/money'
 
 const NO_PHOTO = { photo: null, photoFileId: null, photoCachedFor: null }
 
-const TYPES: { value: TxnType; label: string }[] = [
+const TYPES: { value: TxnType | 'loan'; label: string }[] = [
   { value: 'expense', label: '支出' },
   { value: 'income', label: '收入' },
   { value: 'transfer', label: '转账' },
   { value: 'refund', label: '退款' },
+  { value: 'loan', label: '借还' }, // 借出 · 借入 · 收回 · 还钱，见 components/LoanFields
 ]
 
 const REVIEWS: { value: Review | 'none'; label: string }[] = [
@@ -129,7 +133,12 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
   const expenseCats = useCategories('expense')
   const incomeCats = useCategories('income').filter((c) => c.key !== SALE_KEY) // “变卖”只由家当卖出生成
 
-  const [type, setType] = useState<TxnType>(source?.type ?? (jarIn || jarOut ? 'transfer' : 'expense'))
+  const presetLoan = id ? undefined : route.params?.loan
+  const [type, setType] = useState<TxnType>(source?.type ?? presetLoan?.act ?? (jarIn || jarOut ? 'transfer' : 'expense'))
+  const loan = isLoanType(type)
+  // 借还：对方是谁、约定哪天还
+  const [person, setPerson] = useState(source?.person ?? presetLoan?.person ?? '')
+  const [dueOn, setDueOn] = useState<string | null>(txn?.dueOn ?? null)
   const [expr, setExpr] = useState(source ? centsToInput(source.amountCents) : '')
   const [categoryId, setCategoryId] = useState<string | null>(source?.categoryId ?? null)
   const [walletId, setWalletId] = useState<string | null>(source?.walletId ?? jarOut ?? lastWallet('expense'))
@@ -247,18 +256,38 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
     )
   }
 
-  const switchType = (t: TxnType) => {
+  const switchType = (v: TxnType | 'loan') => {
+    const t: TxnType = v === 'loan' ? 'lend' : v
     // 收入和支出的分类不通用，切换时清掉
     if ((t === 'income') !== (type === 'income')) setCategoryId(null)
     if (t !== 'expense') setAssetOn(false)
     if (t !== 'expense' && t !== 'income') setRepeat(null)
+    if (isLoanType(t) && !source) setWalletId(walletId ?? lastWallet('expense'))
     if (!source && (t === 'expense' || t === 'income')) setWalletId(lastWallet(t))
     setType(t)
+  }
+
+  /** 借还：借出、借入记一笔（改也是）；收回、还钱分到这个人没了结的账上，多出来的记成利息 */
+  const saveLoan = (cents: number) => {
+    if (!person.trim()) return showAlert('提示', '请写上是谁')
+    if (id && (type === 'collect' || type === 'repay')) return showAlert('改不了', '收回、还钱的记录改不了。记错了就删掉，再重新记一笔。')
+    const v = { person, amountCents: cents, walletId: walletId ?? '', date, dueOn: type === 'lend' || type === 'borrow' ? dueOn : null, note }
+    let extra = 0
+    const ok = attempt(() => {
+      if (id) loanActions.update(id, v)
+      else if (type === 'lend' || type === 'borrow') loanActions.record(type, v)
+      else extra = loanActions.settle(type === 'collect' ? 'lend' : 'borrow', v).extraCents
+    })
+    if (!ok) return
+    if (extra > 0) useUi.getState().showToast(`多出来的 ${formatYuan(extra)} 记成了利息`)
+    if (!id) useUi.getState().showStamp()
+    close()
   }
 
   const save = () => {
     const cents = evaluate(expr)
     if (cents === null || cents <= 0) return showAlert('提示', '请输入正确的金额')
+    if (loan) return saveLoan(cents)
     if (type !== 'transfer' && !categoryId) return showAlert('提示', '请选择分类')
     const input = {
       type,
@@ -316,7 +345,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
     useUi.getState().showActions({
       title: '这笔账',
       items: [
-        { label: '再记一笔', onPress: () => navigation.replace('EntryEdit', { copyFrom: id! }) },
+        ...(txn && isLoanType(txn.type) ? [] : [{ label: '再记一笔', onPress: () => navigation.replace('EntryEdit', { copyFrom: id! }) }]),
         ...(txn && (txn.type === 'expense' || txn.type === 'income')
           ? [
               { label: '存为常记', onPress: () => navigation.navigate('TemplateForm', { fromTxn: id! }) },
@@ -355,7 +384,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
     )
   }
 
-  const panelOpen = type === 'transfer' || !!categoryId
+  const panelOpen = type === 'transfer' || loan || !!categoryId
   const result = hasOperator(expr) ? evaluate(expr) : null
   const assetLocked = !!txn?.assetId && !!linkedAsset && linkedAsset.status !== 'holding'
 
@@ -366,7 +395,7 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
         onBack={cancel}
         center={
           <View style={{ alignSelf: 'stretch' }}>
-            <Segmented options={TYPES} value={type} onChange={switchType} />
+            <Segmented options={TYPES} value={loan ? 'loan' : type} onChange={switchType} />
           </View>
         }
         right={id ? <NavAction icon={Ellipsis} label="更多" onPress={menu} /> : null}
@@ -375,8 +404,19 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
       {/* 写备注时系统输入法弹起：整块内容随键盘上移，备注框始终在输入法上方（安卓全面屏下系统不会自动处理） */}
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingHorizontal: GUTTER, paddingVertical: space.md, gap: space.md }} keyboardShouldPersistTaps="handled">
-        {type === 'transfer' ? (
-          <Section list title="信用卡还款、借出、还钱">
+        {loan ? (
+          <LoanFields
+            act={type as LoanAct}
+            onAct={(a) => setType(a)}
+            person={person}
+            onPerson={setPerson}
+            dueOn={dueOn}
+            onDue={setDueOn}
+            date={date}
+            locked={!!id}
+          />
+        ) : type === 'transfer' ? (
+          <Section list title="信用卡还款、在自己的钱袋之间挪钱">
             <Picker label="转出" value={walletId} options={walletOptions(transferWallets)} onChange={setWalletId} />
             <Picker label="转入" value={toWalletId} options={walletOptions(transferWallets.filter((w) => w.id !== walletId))} onChange={setToWalletId} />
           </Section>
@@ -417,11 +457,11 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
           <View style={{ paddingHorizontal: GUTTER, paddingTop: space.md, paddingBottom: space.sm, gap: space.sm }}>
             {/* 第一行：分类图标 · 一个输入框（没输入时显示分类名，没输入就按分类名记；计入家当时就是物品名称）· 金额 */}
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
-              {cat ? <CategoryIcon icon={cat.icon} color={cat.color} /> : null}
+              {loan ? <FeatureIcon name="iou" color={type === 'borrow' || type === 'repay' ? colors.owe : colors.back} /> : cat ? <CategoryIcon icon={cat.icon} color={cat.color} /> : null}
               <TextInput
                 value={note}
                 onChangeText={setNote}
-                placeholder={type === 'transfer' ? '转账' : (cat?.name ?? '')}
+                placeholder={loan ? loanTitle(type as LoanAct, person) : type === 'transfer' ? '转账' : (cat?.name ?? '')}
                 placeholderTextColor={colors.ink2}
                 cursorColor={colors.active}
                 selectionColor={colors.active}
@@ -433,7 +473,17 @@ export default function EntryEditPage({ navigation, route }: StackProps<'EntryEd
             </View>
 
             {/* 第二行：钱袋 · 家当 · 常记 · 标签，一排小胶囊（选项一律用名词），放不下横着滑；滑动区伸到屏幕边，不在边距处切断 */}
-            {type !== 'transfer' ? (
+            {loan ? (
+              <View style={{ flexDirection: 'row' }}>
+                <Picker
+                  label={type === 'lend' || type === 'repay' ? '从哪个钱袋出' : '进哪个钱袋'}
+                  value={walletId}
+                  options={walletOptions(wallets)}
+                  onChange={setWalletId}
+                  trigger={(open, cur) => <SelectChip value={cur?.label ?? '钱袋'} onPress={open} />}
+                />
+              </View>
+            ) : type !== 'transfer' ? (
               <ScrollView
                 horizontal
                 showsHorizontalScrollIndicator={false}
